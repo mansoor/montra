@@ -51,7 +51,12 @@ export interface LineRow {
   qty: string;
   /** Unit price as an amount input; empty when not known (a weighed item that doesn't divide evenly). */
   unitPrice: string;
-  lineTotal: string;
+  /**
+   * What was paid for the line, as an amount input: quantity × unit price less its savings (owner, 2026-11-30). The
+   * line is saved with `lineTotal` = this + savings, the price before them, as the API stores it.
+   */
+  amount: string;
+  /** The line's member, club or coupon savings; empty for none. */
   discount: string;
   taxable: boolean;
   categoryId: string;
@@ -72,7 +77,7 @@ export const newLine = (): LineRow => ({
   expandedName: '',
   qty: '1',
   unitPrice: '',
-  lineTotal: '',
+  amount: '',
   discount: '',
   taxable: true,
   categoryId: '',
@@ -113,7 +118,7 @@ export function rowsOf(r: ReceiptDto): { header: HeaderFields; lines: LineRow[] 
       expandedName: l.expandedName ?? '',
       qty: l.qty ?? '',
       unitPrice: amountToInput(l.unitPrice, currency),
-      lineTotal: amountToInput(l.lineTotal, currency),
+      amount: amountToInput((BigInt(l.lineTotal) - BigInt(l.discount)).toString(), currency),
       // Empty rather than 0.00, so only the lines with savings show an amount in the Savings column.
       discount: l.discount === '0' ? '' : amountToInput(l.discount, currency),
       taxable: l.taxable,
@@ -184,7 +189,10 @@ export function buildUpdate(
         expandedName: l.expandedName.trim() || null,
         qty: lineQty(l.qty, i),
         unitPrice: l.unitPrice.trim() ? (amount(`unitPrice.${i}`, l.unitPrice, true) ?? null) : null,
-        lineTotal: amount(`lineTotal.${i}`, l.lineTotal, true) ?? '0',
+        lineTotal: beforeSavings(
+          amount(`amount.${i}`, l.amount, true),
+          amount(`discount.${i}`, l.discount, false),
+        ),
         discount: amount(`discount.${i}`, l.discount, false) ?? '0',
         taxable: l.taxable,
         categoryId: l.categoryId || null,
@@ -194,6 +202,10 @@ export function buildUpdate(
   };
   return Object.keys(errors).length ? { ok: false, errors } : { ok: true, input: out };
 }
+
+/** A line's price before its savings, in minor units, from what was paid and the savings ('0' while either is wrong). */
+const beforeSavings = (paid: string | undefined, savings: string | undefined): string =>
+  paid === undefined || savings === undefined ? '0' : (BigInt(paid) + BigInt(savings)).toString();
 
 /** One split as the form stands, before it's saved. */
 export interface PreviewSplit {
@@ -264,29 +276,15 @@ export function previewSplits(
 const QTY_RE = /^\d{1,9}(\.\d{1,3})?$/;
 
 /**
- * What was paid for a line, as an amount input: its amount less its savings (2026-11-26), shown under the savings so a
- * line reads 4.29 − 0.80 = 3.49. Null when the line has no savings or either amount can't be read yet.
- */
-export function linePaid(
-  row: Pick<LineRow, 'lineTotal' | 'discount'>,
-  currency: string,
-  locale = 'en-US',
-): string | null {
-  if (!row.discount.trim() || !isCurrencyCode(currency)) return null;
-  const total = parseAmountInput(row.lineTotal, currency, locale);
-  const savings = parseAmountInput(row.discount, currency, locale);
-  if (!total.ok || !savings.ok || savings.minor === 0n) return null;
-  return amountToInput((total.minor - savings.minor).toString(), currency);
-}
-
-/**
- * Keeps a line's quantity × unit price = total as one of them is edited (owner, 2026-11-18). A new quantity or unit
- * price sets the total (rounded half up, as prices on receipts are); a new total sets the unit price when the quantity
- * divides it exactly, else leaves it empty rather than guess. What can't be read yet is left as typed.
+ * Keeps a line's quantity × unit price − savings = amount paid as one of them is edited (owner, 2026-11-18; savings
+ * 2026-11-30). A new quantity, unit price or savings sets the amount (quantity × unit price rounded half up, as prices
+ * on receipts are); a new amount sets the unit price when the quantity divides amount + savings exactly, else leaves
+ * it empty rather than guess. Without a quantity and unit price, new savings leave the amount as typed. What can't be
+ * read yet is left as typed.
  */
 export function recalcLine(
   row: LineRow,
-  changed: 'qty' | 'unitPrice' | 'lineTotal',
+  changed: 'qty' | 'unitPrice' | 'amount' | 'discount',
   currency: string,
   locale = 'en-US',
 ): LineRow {
@@ -297,15 +295,17 @@ export function recalcLine(
     const p = parseAmountInput(v, currency, locale);
     return p.ok ? p.minor : null;
   };
-  if (changed === 'lineTotal') {
-    const total = read(row.lineTotal);
-    if (total === null || qty === null) return row;
-    const unit = lineQuantity(qtyText, null, total).unitPrice;
+  const savings = row.discount.trim() ? read(row.discount) : 0n;
+  if (savings === null) return row;
+  if (changed === 'amount') {
+    const paid = read(row.amount);
+    if (paid === null || qty === null) return row;
+    const unit = lineQuantity(qtyText, null, paid + savings).unitPrice;
     return { ...row, unitPrice: unit === null ? '' : amountToInput(unit.toString(), currency) };
   }
   const unit = read(row.unitPrice);
   if (unit === null || qty === null) return row;
-  return { ...row, lineTotal: amountToInput(mulRound(unit, qty).toString(), currency) };
+  return { ...row, amount: amountToInput((mulRound(unit, qty) - savings).toString(), currency) };
 }
 
 /** Chip class per status (globals.css chips). */
