@@ -14,7 +14,6 @@ import {
   buildUpdate,
   newLine,
   previewSplits,
-  linePaid,
   recalcLine,
   rowsOf,
   STATUS_CHIP,
@@ -84,8 +83,12 @@ export function ReceiptReview({
   const matched = receipt.status === 'matched';
   const setLine = (i: number, patch: Partial<LineRow>) =>
     setLines((list) => list.map((l, j) => (j === i ? { ...l, ...patch } : l)));
-  // Quantity × unit price = total stays true as any of the three is edited (owner, 2026-11-18).
-  const editAmount = (i: number, patch: Partial<LineRow>, changed: 'qty' | 'unitPrice' | 'lineTotal') =>
+  // Quantity × unit price − savings = amount paid stays true as any of them is edited (owner, 2026-11-18, 2026-11-30).
+  const editAmount = (
+    i: number,
+    patch: Partial<LineRow>,
+    changed: 'qty' | 'unitPrice' | 'amount' | 'discount',
+  ) =>
     setLines((list) =>
       list.map((l, j) => (j === i ? recalcLine({ ...l, ...patch }, changed, currency, locale) : l)),
     );
@@ -266,8 +269,8 @@ export function ReceiptReview({
                 <th className="py-1 pr-2">{t('receipts.item')}</th>
                 <th className="py-1 pr-2">{t('receipts.qty')}</th>
                 <th className="py-1 pr-2">{t('receipts.unit_price')}</th>
-                <th className="py-1 pr-2">{t('receipts.amount')}</th>
                 <th className="py-1 pr-2">{t('receipts.savings')}</th>
+                <th className="py-1 pr-2">{t('receipts.amount')}</th>
                 <th className="py-1 pr-2">{t('receipts.taxable')}</th>
                 <th className="py-1 pr-2">{t('receipts.category')}</th>
                 <th className="py-1 pr-2">{t('receipts.member')}</th>
@@ -281,7 +284,6 @@ export function ReceiptReview({
                 const saved = receipt.lines.find((x) => x.id === l.id);
                 const suggested = saved?.categorization?.suggested?.categoryId;
                 // Why the line is for its member, while the pick is still the saved one (owner, 2026-11-24).
-                const paid = linePaid(l, currency, locale);
                 const memberWhy =
                   saved?.memberReason && (saved.memberId ?? '') === l.memberId
                     ? saved.memberReason.explanation
@@ -327,31 +329,28 @@ export function ReceiptReview({
                       />
                     </td>
                     <td className="py-1 pr-2">
-                      <input
-                        className="input num w-24"
-                        inputMode="decimal"
-                        aria-label={t('receipts.amount')}
-                        aria-invalid={errors[`lineTotal.${i}`] ? 'true' : undefined}
-                        value={l.lineTotal}
-                        onChange={(e) => editAmount(i, { lineTotal: e.target.value }, 'lineTotal')}
-                      />
-                    </td>
-                    <td className="py-1 pr-2">
-                      {/* Member, club or coupon savings on this line: the amount is the price before them (2026-11-26). */}
+                      {/* Member, club or coupon savings on this line, taken off quantity × unit price (2026-11-26). */}
                       <input
                         className="input num w-20"
                         inputMode="decimal"
                         aria-label={t('receipts.savings_for', { item: l.rawText })}
                         aria-invalid={errors[`discount.${i}`] ? 'true' : undefined}
                         value={l.discount}
-                        onChange={(e) => setLine(i, { discount: e.target.value })}
+                        onChange={(e) => editAmount(i, { discount: e.target.value }, 'discount')}
                         data-testid="receipt-line-savings"
                       />
-                      {paid !== null && (
-                        <span className="mt-1 block text-xs text-muted" data-testid="receipt-line-paid">
-                          {t('receipts.paid', { amount: paid })}
-                        </span>
-                      )}
+                    </td>
+                    <td className="py-1 pr-2">
+                      {/* What was paid for the line, after its savings (owner, 2026-11-30). */}
+                      <input
+                        className="input num w-24"
+                        inputMode="decimal"
+                        aria-label={t('receipts.amount_for', { item: l.rawText })}
+                        aria-invalid={errors[`amount.${i}`] ? 'true' : undefined}
+                        value={l.amount}
+                        onChange={(e) => editAmount(i, { amount: e.target.value }, 'amount')}
+                        data-testid="receipt-line-amount"
+                      />
                     </td>
                     <td className="py-1 pr-2">
                       <input

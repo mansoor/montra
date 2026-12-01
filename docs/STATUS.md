@@ -3616,6 +3616,12 @@ Phase 11 leftovers:
   email the row takes the Kratos identity, once; an unverified one still only borrows it (reads, no writes), and a row
   held by another Kratos identity never moves. The three-argument function stays for old API tasks.
   - Tests: db `identity.test.ts`.
+- **Receipt review shows Qty, Unit price, Savings, Amount, with the amount paid** (web, no migration; owner, 2026-11-30).
+  The line's Amount is now what was paid: quantity × unit price less the line's savings, and it moves as any of them
+  is edited (`recalcLine`); a new amount sets the unit price when the quantity divides amount + savings exactly. The
+  line is still saved as the API stores it, `lineTotal` = amount + savings (the price before them), so nothing changes
+  for the API, the phone or saved receipts. The "Paid 3.49" note under Savings is gone, as the Amount says it.
+  - Tests: web `lib/receipts.test.ts`.
 
 ---
 
