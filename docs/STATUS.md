@@ -3602,6 +3602,33 @@ Phase 11 leftovers:
   - Tests: domain `receipt.test.ts` (the gap rule); API `receipts.test.ts` (a synthetic "You Pay" receipt with two
     savings lines adds up, including a 2 @ line; a receipt off by anything else stays in review as read; a 0.00 tax
     receipt has no taxed lines); web `lib/receipts.test.ts` (`linePaid`); phone `screens-test/receipt.test.tsx`.
+- **Owners without a second factor are asked to set one up again** (no migration). Kratos keeps an empty `webauthn`
+  entry (only a `user_handle`) on identities that signed up with a password in the browser, and `hasSecondFactor`
+  counted the entry's type, so an owner with no second factor was sent to a sign-in step with nothing to enter instead
+  of `mfa.setup_required`. It now asks Kratos's admin API with `include_credential=webauthn` and counts a security
+  key only when one is registered (`hasSecondFactorCredential` in `kratos.adapter.ts`); TOTP and recovery codes as
+  before. Checked against the local Kratos: a password identity's `webauthn` config holds no keys.
+  - Tests: api `kratos-second-factor.test.ts`.
+- **A development sign-in login moves to its person's real sign-in** (migration 0098). A login made with dev sign-in
+  (`identity_id = 'dev|<email>'`) was matched by email on each Kratos sign-in but kept its `dev|` identity, so what
+  finds a person by Kratos identity missed them: the members list's two-step status, the password and two-step change
+  emails, and turning a login off. `app.resolve_user` gains `p_email_verified`: on the first sign-in with a verified
+  email the row takes the Kratos identity, once; an unverified one still only borrows it (reads, no writes), and a row
+  held by another Kratos identity never moves. The three-argument function stays for old API tasks.
+  - Tests: db `identity.test.ts`.
+- **Receipt review shows Qty, Unit price, Savings, Amount, with the amount paid** (web, no migration; owner, 2026-11-30).
+  The line's Amount is now what was paid: quantity × unit price less the line's savings, and it moves as any of them
+  is edited (`recalcLine`); a new amount sets the unit price when the quantity divides amount + savings exactly. The
+  line is still saved as the API stores it, `lineTotal` = amount + savings (the price before them), so nothing changes
+  for the API, the phone or saved receipts. The "Paid 3.49" note under Savings is gone, as the Amount says it.
+  - Tests: web `lib/receipts.test.ts`.
+- **Phone sign-in says when the server can't be reached** (mobile, no migration; owner, 2026-12-01). The iOS simulator's
+  sign-in sat on the button when it couldn't reach the sign-in service: a failed request threw past the sign-in screen,
+  and one that got no answer waited on iOS. Every Kratos call now gives up after 20 seconds (`KRATOS_TIMEOUT_MS`) and,
+  with no answer, ends in "Can't reach the Montra server. Check your connection and try again." A non-JSON error page
+  reads as a failure, not a crash. When the password works but the second-step check can't be made, sign-in stops there
+  rather than going ahead on the password alone.
+  - Tests: mobile `clients.test.ts`.
 
 ---
 

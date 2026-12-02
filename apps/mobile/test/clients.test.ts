@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- fake Kratos bodies are untyped JSON */
 import { describe, expect, it } from 'vitest';
 import { ApiError, createApi } from '../src/api/client';
-import { KratosClient, devToken } from '../src/auth/kratos';
+import { KratosClient, UNREACHABLE, devToken } from '../src/auth/kratos';
 import { RealtimeClient, reconnectDelay, wsUrl, type SocketLike } from '../src/sync/realtime';
 
 type Call = { url: string; init: RequestInit };
@@ -181,6 +181,60 @@ describe('sign-in', () => {
     expect(await new KratosClient('http://k', f).login('a@b.co', 'x')).toEqual({
       kind: 'error',
       message: 'The provided credentials are invalid.',
+    });
+  });
+
+  it('says the server can’t be reached instead of hanging or failing silently', async () => {
+    const refused = (async () => {
+      throw new TypeError('Network request failed');
+    }) as unknown as typeof fetch;
+    expect(await new KratosClient('http://k', refused).login('a@b.co', 'pw')).toEqual({
+      kind: 'error',
+      message: UNREACHABLE,
+    });
+    // No answer at all: given up after the timeout, the request aborted.
+    let aborted = false;
+    const silent = ((_url: string, init: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        init.signal?.addEventListener('abort', () => {
+          aborted = true;
+          reject(new DOMException('Aborted', 'AbortError'));
+        });
+      })) as unknown as typeof fetch;
+    expect(await new KratosClient('http://k', silent, 20).login('a@b.co', 'pw')).toEqual({
+      kind: 'error',
+      message: UNREACHABLE,
+    });
+    expect(aborted).toBe(true);
+    expect(await new KratosClient('http://k', refused).startRecovery('a@b.co')).toEqual({
+      kind: 'error',
+      message: UNREACHABLE,
+    });
+  });
+
+  it('doesn’t sign in on the password alone when the second-step check can’t be made', async () => {
+    let n = 0;
+    const f = (async (url: string) => {
+      n += 1;
+      if (url.endsWith('/self-service/login/api'))
+        return new Response(JSON.stringify({ id: 'l1' }), { status: 200 });
+      if (url.includes('flow=l1'))
+        return new Response(JSON.stringify({ session_token: 't' }), { status: 200 });
+      throw new TypeError('Network request failed');
+    }) as unknown as typeof fetch;
+    expect(await new KratosClient('http://k', f).login('a@b.co', 'pw')).toEqual({
+      kind: 'error',
+      message: UNREACHABLE,
+    });
+    expect(n).toBe(3);
+  });
+
+  it('reads a non-JSON error page as a failure, not a crash', async () => {
+    const f = (async () =>
+      new Response('<html>502 Bad Gateway</html>', { status: 502 })) as unknown as typeof fetch;
+    expect(await new KratosClient('http://k', f).login('a@b.co', 'pw')).toEqual({
+      kind: 'error',
+      message: 'Sign-in is unavailable right now',
     });
   });
 });

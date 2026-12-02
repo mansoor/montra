@@ -6,7 +6,6 @@ import {
   buildUpdate,
   newLine,
   previewSplits,
-  linePaid,
   recalcLine,
   receiptFileProblem,
   rowsOf,
@@ -95,7 +94,7 @@ describe('receipt helpers (RCP-06)', () => {
       expandedName: '',
       qty: '2',
       unitPrice: '0.81',
-      lineTotal: '1.62',
+      amount: '1.62',
       discount: '',
       taxable: false,
       categoryId: '',
@@ -145,48 +144,65 @@ describe('receipt helpers (RCP-06)', () => {
     });
   });
 
-  it('shows savings only where a line has them, with what was paid (2026-11-26)', () => {
+  it('shows what was paid as the amount and saves the price before savings (owner, 2026-11-30)', () => {
     expect(rowsOf(receipt).lines[0]!.discount).toBe('');
-    const saved = rowsOf({ ...receipt, lines: [{ ...receipt.lines[0]!, lineTotal: '429', discount: '80' }] });
-    expect(saved.lines[0]).toMatchObject({ lineTotal: '4.29', discount: '0.80' });
-    expect(linePaid(saved.lines[0]!, 'USD')).toBe('3.49');
-    expect(linePaid({ lineTotal: '4.29', discount: '' }, 'USD')).toBeNull();
-    expect(linePaid({ lineTotal: '4.29', discount: '0' }, 'USD')).toBeNull();
-    expect(linePaid({ lineTotal: '', discount: '0.80' }, 'USD')).toBeNull();
+    const r = {
+      ...receipt,
+      lines: [{ ...receipt.lines[0]!, qty: '1', unitPrice: '429', lineTotal: '429', discount: '80' }],
+    };
+    const { header, lines } = rowsOf(r);
+    expect(lines[0]).toMatchObject({ qty: '1', unitPrice: '4.29', discount: '0.80', amount: '3.49' });
+    const res = buildUpdate(r.version, header, lines);
+    expect(res.ok ? res.input.lines![0] : res.errors).toMatchObject({ lineTotal: '429', discount: '80' });
+    // Savings typed wrong stop the save on that field, not on the amount.
+    const bad = buildUpdate(r.version, header, [{ ...lines[0]!, discount: '0.8.0' }]);
+    expect(bad.ok ? null : Object.keys(bad.errors)).toEqual(['discount.0']);
   });
 
-  it('keeps quantity × unit price = total as one is edited (owner, 2026-11-18)', () => {
+  it('keeps quantity × unit price − savings = amount as one is edited (owner, 2026-11-18, 2026-11-30)', () => {
     const row = {
       rawText: 'APPLES',
       expandedName: '',
       qty: '3',
       unitPrice: '0.99',
-      lineTotal: '',
+      amount: '',
       discount: '',
       taxable: true,
       categoryId: '',
       memberId: '',
     };
-    // A quantity or unit price sets the total.
-    expect(recalcLine(row, 'unitPrice', 'USD').lineTotal).toBe('2.97');
-    expect(recalcLine({ ...row, qty: '0.452', unitPrice: '2.99' }, 'qty', 'USD').lineTotal).toBe('1.35');
-    // A total sets the unit price when the quantity divides it exactly, else leaves it empty rather than guess.
-    expect(recalcLine({ ...row, lineTotal: '4.50' }, 'lineTotal', 'USD').unitPrice).toBe('1.50');
-    expect(recalcLine({ ...row, lineTotal: '10.00' }, 'lineTotal', 'USD').unitPrice).toBe('');
+    // A quantity or unit price sets the amount.
+    expect(recalcLine(row, 'unitPrice', 'USD').amount).toBe('2.97');
+    expect(recalcLine({ ...row, qty: '0.452', unitPrice: '2.99' }, 'qty', 'USD').amount).toBe('1.35');
+    // Savings come off it, as typed or changed.
+    expect(recalcLine({ ...row, discount: '0.80' }, 'unitPrice', 'USD').amount).toBe('2.17');
+    expect(recalcLine({ ...row, amount: '2.97', discount: '1.00' }, 'discount', 'USD').amount).toBe('1.97');
+    expect(recalcLine({ ...row, amount: '2.17', discount: '' }, 'discount', 'USD').amount).toBe('2.97');
+    // An amount sets the unit price when the quantity divides amount + savings exactly, else leaves it empty.
+    expect(recalcLine({ ...row, amount: '4.50' }, 'amount', 'USD').unitPrice).toBe('1.50');
+    expect(recalcLine({ ...row, amount: '3.70', discount: '0.80' }, 'amount', 'USD').unitPrice).toBe('1.50');
+    expect(recalcLine({ ...row, amount: '10.00' }, 'amount', 'USD').unitPrice).toBe('');
+    // Without a quantity and unit price, savings leave the amount as typed.
+    const plain = { ...row, qty: '', unitPrice: '', amount: '5.00' };
+    expect(recalcLine({ ...plain, discount: '1.00' }, 'discount', 'USD')).toEqual({
+      ...plain,
+      discount: '1.00',
+    });
     // What can't be read yet stays as typed.
     expect(recalcLine({ ...row, qty: 'x' }, 'qty', 'USD')).toEqual({ ...row, qty: 'x' });
+    expect(recalcLine({ ...row, discount: '0.8.' }, 'discount', 'USD')).toEqual({ ...row, discount: '0.8.' });
     // A quantity the API can't take is a field error.
-    const res = buildUpdate('1', { ...rowsOf(receipt).header }, [{ ...row, qty: 'two', lineTotal: '1.00' }]);
+    const res = buildUpdate('1', { ...rowsOf(receipt).header }, [{ ...row, qty: 'two', amount: '1.00' }]);
     expect(res.ok ? null : res.errors).toEqual({ 'qty.0': 'Enter a quantity, such as 2 or 0.452.' });
   });
 
   it('reports bad fields by line', () => {
     const { header, lines } = rowsOf(receipt);
-    lines[0]!.lineTotal = '3.4.8';
+    lines[0]!.amount = '3.4.8';
     lines[0]!.rawText = ' ';
     const res = buildUpdate('3', { ...header, total: '' }, lines);
     expect(res.ok).toBe(false);
-    if (!res.ok) expect(Object.keys(res.errors).sort()).toEqual(['lineTotal.0', 'rawText.0']);
+    if (!res.ok) expect(Object.keys(res.errors).sort()).toEqual(['amount.0', 'rawText.0']);
     expect(buildUpdate('3', { ...header, currency: 'XX' }, lines)).toMatchObject({
       ok: false,
       errors: { currency: expect.any(String) },
@@ -195,7 +211,7 @@ describe('receipt helpers (RCP-06)', () => {
 
   it('leaves "For" out for a new line on Automatic, and sends Household as null (owner, 2026-11-24)', () => {
     const { header, lines } = rowsOf(receipt);
-    const auto = { ...newLine(), rawText: 'GUM', lineTotal: '1.00' };
+    const auto = { ...newLine(), rawText: 'GUM', amount: '1.00' };
     expect(auto.memberId).toBe(AUTOMATIC_MEMBER);
     const household = { ...auto, rawText: 'MINTS', memberId: '' };
     const res = buildUpdate('3', header, [...lines, auto, household]);
@@ -269,9 +285,9 @@ describe('splits while the review form is edited', () => {
 
   it("gives up while an amount doesn't parse", () => {
     const { header, lines } = rowsOf(r);
-    expect(
-      previewSplits(r, header, [{ ...lines[0]!, lineTotal: '7.2.6' }, ...lines.slice(1)], categories),
-    ).toBe(null);
+    expect(previewSplits(r, header, [{ ...lines[0]!, amount: '7.2.6' }, ...lines.slice(1)], categories)).toBe(
+      null,
+    );
   });
 });
 
