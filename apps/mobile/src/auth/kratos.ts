@@ -79,29 +79,57 @@ const firstMessage = (flow: KratosFlow | undefined, fallback: string): string =>
   flow?.ui?.nodes?.flatMap((n) => n.messages ?? []).find((m) => m.type === 'error')?.text ??
   fallback;
 
+export const UNREACHABLE = 'Can’t reach the Montra server. Check your connection and try again.';
+/** How long one call to the sign-in service may take before the app gives up and says so. */
+export const KRATOS_TIMEOUT_MS = 20_000;
+
+/** What `json` answers when there was no answer: status 0, with the message every caller's `firstMessage` shows. */
+const unreachable = { ui: { messages: [{ type: 'error', text: UNREACHABLE }] } };
+
 export class KratosClient {
   private readonly fetchImpl: typeof fetch;
 
   constructor(
     private readonly publicUrl: string,
     fetchImpl?: typeof fetch,
+    private readonly timeoutMs = KRATOS_TIMEOUT_MS,
   ) {
     this.fetchImpl = fetchImpl ?? ((...a) => globalThis.fetch(...a));
   }
 
+  /**
+   * A server that can't be reached, or doesn't answer in time, gives status 0 rather than throwing, so every step
+   * ends in a message instead of a sign-in button that does nothing (or spins until iOS gives up).
+   */
   private async json<T>(path: string, init?: RequestInit): Promise<{ status: number; body: T }> {
-    const res = await this.fetchImpl(`${this.publicUrl}${path}`, {
-      ...init,
-      headers: { accept: 'application/json', 'content-type': 'application/json', ...(init?.headers ?? {}) },
-    });
-    const text = await res.text();
-    return { status: res.status, body: (text ? JSON.parse(text) : {}) as T };
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), this.timeoutMs);
+    try {
+      const res = await this.fetchImpl(`${this.publicUrl}${path}`, {
+        ...init,
+        signal: abort.signal,
+        headers: { accept: 'application/json', 'content-type': 'application/json', ...(init?.headers ?? {}) },
+      });
+      const text = await res.text();
+      let body: unknown = {};
+      try {
+        body = text ? JSON.parse(text) : {};
+      } catch {
+        // Not Kratos (a proxy's error page, say): the status says it failed, and the caller's fallback explains.
+      }
+      return { status: res.status, body: body as T };
+    } catch {
+      return { status: 0, body: unreachable as T };
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   /** Password step of the native login flow. AAL2 accounts (owners, accountants) continue with TOTP. */
   async login(identifier: string, password: string): Promise<LoginResult> {
     const flow = await this.json<KratosFlow>('/self-service/login/api');
-    if (flow.status !== 200) return { kind: 'error', message: 'Sign-in is unavailable right now' };
+    if (flow.status !== 200)
+      return { kind: 'error', message: firstMessage(flow.body, 'Sign-in is unavailable right now') };
     const res = await this.json<
       KratosFlow & { session_token?: string; session?: { authenticator_assurance_level?: string } }
     >(`/self-service/login?flow=${encodeURIComponent(flow.body.id)}`, {
@@ -111,7 +139,8 @@ export class KratosClient {
     if (res.status !== 200 || !res.body.session_token)
       return { kind: 'error', message: firstMessage(res.body, 'Email or password is incorrect') };
     const token = res.body.session_token;
-    const flowId = await this.secondStep(token);
+    const flowId = await this.askSecondStep(token);
+    if (flowId === undefined) return { kind: 'error', message: UNREACHABLE };
     return flowId ? { kind: 'needs_totp', token, flowId } : { kind: 'signed_in', token };
   }
 
@@ -134,9 +163,15 @@ export class KratosClient {
    * code or a recovery code then, and nothing otherwise. (`whoami` can't say: it accepts a one-factor session.)
    */
   async secondStep(token: string): Promise<string | null> {
+    return (await this.askSecondStep(token)) ?? null;
+  }
+
+  /** As `secondStep`, but `undefined` when the server couldn't be asked: then a sign-in must not go ahead. */
+  private async askSecondStep(token: string): Promise<string | null | undefined> {
     const res = await this.json<KratosFlow>('/self-service/login/api?aal=aal2', {
       headers: { 'x-session-token': token },
     });
+    if (res.status === 0) return undefined;
     if (res.status !== 200) return null;
     const offered = res.body.ui?.nodes?.some(
       (n) => n.attributes?.name === 'totp_code' || n.attributes?.name === 'lookup_secret',
@@ -152,7 +187,8 @@ export class KratosClient {
     password: string;
   }): Promise<SignUpResult> {
     const flow = await this.json<KratosFlow>('/self-service/registration/api');
-    if (flow.status !== 200) return { kind: 'error', message: 'Sign-up is unavailable right now' };
+    if (flow.status !== 200)
+      return { kind: 'error', message: firstMessage(flow.body, 'Sign-up is unavailable right now') };
     const res = await this.json<KratosFlow & { session_token?: string }>(
       `/self-service/registration?flow=${encodeURIComponent(flow.body.id)}`,
       {
@@ -205,7 +241,8 @@ export class KratosClient {
     const token = next(res.body, 'set_ory_session_token')?.ory_session_token;
     if (res.status !== 200 || !token)
       return { kind: 'error', message: firstMessage(res.body, 'That code didn’t work. Ask for a new one') };
-    const secondStepFlowId = await this.secondStep(token);
+    const secondStepFlowId = await this.askSecondStep(token);
+    if (secondStepFlowId === undefined) return { kind: 'error', message: UNREACHABLE };
     return {
       kind: 'recovered',
       token,
@@ -297,7 +334,8 @@ export class KratosClient {
     const flow = await this.json<KratosFlow>('/self-service/login/api?refresh=true', {
       headers: { 'x-session-token': token },
     });
-    if (flow.status !== 200) return { kind: 'error', message: 'Sign-in is unavailable right now' };
+    if (flow.status !== 200)
+      return { kind: 'error', message: firstMessage(flow.body, 'Sign-in is unavailable right now') };
     const res = await this.json<KratosFlow>(`/self-service/login?flow=${encodeURIComponent(flow.body.id)}`, {
       method: 'POST',
       headers: { 'x-session-token': token },
@@ -310,7 +348,8 @@ export class KratosClient {
 
   private async sendCode(kind: 'verification' | 'recovery', email: string): Promise<SentResult> {
     const flow = await this.json<KratosFlow>(`/self-service/${kind}/api`);
-    if (flow.status !== 200) return { kind: 'error', message: 'Email is unavailable right now' };
+    if (flow.status !== 200)
+      return { kind: 'error', message: firstMessage(flow.body, 'Email is unavailable right now') };
     const res = await this.json<KratosFlow>(
       `/self-service/${kind}?flow=${encodeURIComponent(flow.body.id)}`,
       {

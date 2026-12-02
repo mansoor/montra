@@ -3622,6 +3622,13 @@ Phase 11 leftovers:
   line is still saved as the API stores it, `lineTotal` = amount + savings (the price before them), so nothing changes
   for the API, the phone or saved receipts. The "Paid 3.49" note under Savings is gone, as the Amount says it.
   - Tests: web `lib/receipts.test.ts`.
+- **Phone sign-in says when the server can't be reached** (mobile, no migration; owner, 2026-12-01). The iOS simulator's
+  sign-in sat on the button when it couldn't reach the sign-in service: a failed request threw past the sign-in screen,
+  and one that got no answer waited on iOS. Every Kratos call now gives up after 20 seconds (`KRATOS_TIMEOUT_MS`) and,
+  with no answer, ends in "Can't reach the Montra server. Check your connection and try again." A non-JSON error page
+  reads as a failure, not a crash. When the password works but the second-step check can't be made, sign-in stops there
+  rather than going ahead on the password alone.
+  - Tests: mobile `clients.test.ts`.
 
 ---
 
