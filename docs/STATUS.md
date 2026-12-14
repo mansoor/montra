@@ -3639,6 +3639,13 @@ Phase 11 leftovers:
   the vault as a PDF of their own (`household_bill_payment`, `bill_payment` in `app.vault_file_record`). Web and phone
   screens are next.
   - Tests: api `billers.test.ts` ("how a bill was paid").
+- **How a bill was paid: web** (ADR-0060 §6; FLOW-08 partial, BIZ-27 done). Budget → Bills has **Mark paid** on a bill
+  due and **Payment details** on a paid one: date paid, amount, paid from, how, the confirmation or authorization
+  number, a note and receipt files (photo or PDF, added and removed), and "Link a payment from your transactions" from
+  the bill's candidates. A paid bill shows "Paid <date> · Confirmation … · n receipts"; one marked paid by hand has
+  **Mark unpaid** (asks first). A business's bill takes the same details in its payment form, and **Payment details**
+  once paid. The bills list has its own status line. The phone is next.
+  - Tests: web `lib/bill-payment.test.ts`; e2e `bills.spec.ts` ("marked paid by hand").
 
 ---
 

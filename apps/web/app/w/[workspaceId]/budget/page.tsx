@@ -183,6 +183,8 @@ export default async function BudgetPage({
           billers={member ? billers.filter((b) => b.memberId === member.id || b.memberId === null) : billers}
           members={people}
           bills={bills}
+          accounts={accounts.filter((a) => !a.archived).map((a) => ({ id: a.id, name: a.name }))}
+          today={todayIn(workspace.timeZone)}
           addBill={
             canAddBills
               ? {
