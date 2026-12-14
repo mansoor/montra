@@ -10,6 +10,8 @@ import type {
   FiledBillDto,
   HouseholdBillDto,
   SetHouseholdBillPagesRequest,
+  PayHouseholdBillRequest,
+  PaymentCandidateDto,
   BillerDto,
   BudgetDto,
   CreateReimbursementRequest,
@@ -667,6 +669,21 @@ export function createApi(opts: ApiOptions) {
     /** ADR-0059 §4: the pages the bill keeps, in their new order; a page left out goes to the Trash. */
     setHouseholdBillPages: (w: string, id: string, input: SetHouseholdBillPagesRequest) =>
       request<HouseholdBillDto>('PUT', `${ws(w)}/household-bills/${id}/pages`, input),
+    householdBill: (w: string, id: string) =>
+      request<HouseholdBillDto>('GET', `${ws(w)}/household-bills/${id}`),
+    /**
+     * ADR-0060 §2: marks the bill paid by hand (no transaction is made; the payment is linked when it comes in), or
+     * changes how a paid one was paid. Receipt files are uploaded first with `uploadBillFile`.
+     */
+    payHouseholdBill: (w: string, id: string, input: PayHouseholdBillRequest) =>
+      request<HouseholdBillDto>('PUT', `${ws(w)}/household-bills/${id}/payment`, input),
+    /** A bill marked paid by hand, open again; its receipt files go to the Trash. */
+    unpayHouseholdBill: (w: string, id: string, version: number) =>
+      request<HouseholdBillDto>('DELETE', `${ws(w)}/household-bills/${id}/payment?version=${version}`),
+    /** Payments in the books that could be this bill's, to link by hand. */
+    householdBillCandidates: async (w: string, id: string) =>
+      (await request<{ data: PaymentCandidateDto[] }>('GET', `${ws(w)}/household-bills/${id}/candidates`))
+        .data,
     // ----- Statements and bills to file (ADR-0051): online only, like scans ---------------------------------------
     openIntakes: async (w: string) => (await request<{ data: IntakeDto[] }>('GET', `${ws(w)}/intakes`)).data,
     resolveIntake: (

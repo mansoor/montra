@@ -9,6 +9,51 @@ import { MinorDto } from './budgets.js';
 export const HOUSEHOLD_BILL_STATUSES = ['open', 'paid', 'void'] as const;
 export const HouseholdBillStatus = z.enum(HOUSEHOLD_BILL_STATUSES);
 
+/** How a bill was paid (ADR-0060). */
+export const BILL_PAYMENT_METHODS = ['online', 'card', 'bank_transfer', 'check', 'cash', 'other'] as const;
+export const BillPaymentMethod = z.enum(BILL_PAYMENT_METHODS);
+export type BillPaymentMethod = z.infer<typeof BillPaymentMethod>;
+
+/**
+ * How a paid bill was paid (ADR-0060, FLOW-08, BIZ-27): a household bill's or a business's bill's. On a business's
+ * bill, and on a household bill Montra matched, the date and amount are the payment transaction's.
+ */
+export const BillPaymentDto = z.object({
+  paidOn: CalendarDateDto,
+  amount: MinorDto,
+  /** `auto`: Montra matched the payment in the books; `manual`: a person marked it paid or linked the payment. */
+  source: z.enum(['auto', 'manual']),
+  method: BillPaymentMethod.nullable(),
+  /** The account it was paid from, when said (a household bill; a business's is its transaction's). */
+  accountId: Id.nullable(),
+  /** The confirmation or authorization number. */
+  reference: z.string().nullable(),
+  note: z.string().nullable(),
+  /** The payment's receipt files (a photo or PDF each), apart from the bill's own pages (`fileIds`). */
+  fileIds: z.array(Id),
+  /** The payment in the books; null for a household bill marked paid until its payment comes in. */
+  transactionId: Id.nullable(),
+});
+export type BillPaymentDto = z.infer<typeof BillPaymentDto>;
+
+const Text = (max: number) => z.string().trim().max(max);
+const PaymentFileIds = z
+  .array(Id)
+  .max(20)
+  .refine((ids) => new Set(ids).size === ids.length, 'A file can be listed once');
+
+/**
+ * The details a person gives about a payment (ADR-0060). An omitted field stays as it was; `null` clears it. `fileIds`
+ * are the payment's receipt files to keep, in order: ones it holds and new uploads (`POST …/files`); a file left out
+ * goes to the Trash.
+ */
+export const BillPaymentDetailsFields = {
+  method: BillPaymentMethod.nullable().optional(),
+  reference: Text(100).nullable().optional(),
+  note: Text(500).nullable().optional(),
+  fileIds: PaymentFileIds.optional(),
+};
+
 export const HouseholdBillDto = z.object({
   id: Id,
   entityId: Id,
@@ -25,8 +70,10 @@ export const HouseholdBillDto = z.object({
   periodStart: CalendarDateDto.nullable(),
   periodEnd: CalendarDateDto.nullable(),
   fileIds: z.array(Id),
-  /** The payment that settled it. */
+  /** The payment that settled it (also `payment.transactionId`). */
   transactionId: Id.nullable(),
+  /** How it was paid, when it's paid (ADR-0060). */
+  payment: BillPaymentDto.nullable(),
   warnings: z.array(z.string()),
   version: z.number().int(),
 });
@@ -57,6 +104,22 @@ export const UpdateHouseholdBillRequest = z.object({
   version: z.number().int().positive(),
 });
 export type UpdateHouseholdBillRequest = z.output<typeof UpdateHouseholdBillRequest>;
+
+/**
+ * PUT /household-bills/:id/payment (ADR-0060, FLOW-08): marks an open bill paid by hand, or changes how a paid one
+ * was paid. No transaction is made: the bank's payment, when it comes in, is linked to the bill then. `transactionId`
+ * links a payment already in the books instead (an outflow on the bill's books that no other bill holds). `amount`
+ * defaults to the bill's.
+ */
+export const PayHouseholdBillRequest = z.object({
+  paidOn: CalendarDateDto,
+  amount: PositiveMinor.optional(),
+  accountId: Id.nullable().optional(),
+  transactionId: Id.nullable().optional(),
+  ...BillPaymentDetailsFields,
+  version: z.number().int().positive(),
+});
+export type PayHouseholdBillRequest = z.output<typeof PayHouseholdBillRequest>;
 
 /**
  * A bill's pages fixed after it was filed (ADR-0059, VLT-15): the pages it keeps, in their new order. Only pages it

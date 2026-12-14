@@ -192,3 +192,60 @@ test('an uploaded bill is read, checked and filed from the same reading', async 
     }),
   );
 });
+
+test('a bill is marked paid by hand with its confirmation number and receipt, then unpaid again', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const ws = await billsTab(page, `bills-paid-${Date.now()}@example.com`);
+  const cats = (await (await page.request.get(`${ws}/categories`)).json()).data as {
+    id: string;
+    name: string;
+  }[];
+  const biller = await page.request.post(`${ws}/billers`, {
+    data: { categoryId: cats.find((c) => c.name === 'Utilities')!.id, name: 'Lakeside Water' },
+  });
+  expect(biller.status()).toBe(201);
+  const filed = await page.request.post(`${ws}/household-bills`, {
+    data: { billerId: (await biller.json()).id, amount: '4500', dueDate: inDays(5) },
+  });
+  expect(filed.status()).toBe(201);
+  await page.reload();
+
+  // ADR-0060: Mark paid opens the form, with today's date and the bill's amount.
+  await billRow(page, 'Lakeside Water')
+    .getByRole('button', { name: 'Mark the Lakeside Water bill paid' })
+    .click();
+  const form = page.getByRole('form', { name: 'How the Lakeside Water bill was paid' });
+  await expect(form.getByLabel('Amount paid (USD)')).toHaveValue('45.00');
+  await expect(form.getByText("Marking it paid doesn't add a transaction")).toBeVisible();
+  await form.getByLabel('How it was paid').selectOption({ label: 'Online' });
+  await form.getByLabel('Confirmation or authorization number').fill('AUTH-77812');
+  const file = join(mkdtempSync(join(tmpdir(), 'montra-paid-')), 'confirmation.png');
+  writeFileSync(file, fakeDocumentPng('PAYMENT CONFIRMED\nLAKESIDE WATER\n$45.00'));
+  await form.getByLabel('Add a receipt (photo or PDF)').setInputFiles(file);
+  await expect(form.getByTestId('payment-receipts')).toContainText('confirmation.png');
+  await form.getByRole('button', { name: 'Mark paid' }).click();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Marked the Lakeside Water bill paid.' }),
+  ).toBeVisible();
+  await expect(billRow(page, 'Lakeside Water')).toContainText('Confirmation AUTH-77812', {
+    timeout: REFRESH,
+  });
+  await expect(billRow(page, 'Lakeside Water')).toContainText('1 receipt');
+
+  // Payment details: the saved receipt opens, and a bill marked paid by hand can be made unpaid.
+  await billRow(page, 'Lakeside Water')
+    .getByRole('button', { name: 'Payment details for the Lakeside Water bill' })
+    .click();
+  await expect(form.getByRole('link', { name: 'Receipt 1' })).toBeVisible();
+  await form.getByRole('button', { name: 'Mark unpaid' }).click();
+  const confirm = page.getByRole('alertdialog', { name: 'Mark this bill unpaid?' });
+  await confirm.getByRole('button', { name: 'Mark unpaid' }).click();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'The Lakeside Water bill is unpaid again.' }),
+  ).toBeVisible();
+  await expect(
+    billRow(page, 'Lakeside Water').getByRole('button', { name: 'Mark the Lakeside Water bill paid' }),
+  ).toBeVisible({ timeout: REFRESH });
+});

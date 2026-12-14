@@ -39,10 +39,13 @@ ENV NODE_ENV=production \
     NODE_EXTRA_CA_CERTS=/etc/ssl/certs/rds-global-bundle.pem
 # The base image still has apt 2.6.1 (CVE-2026-109518, fixed in 2.6.2), Linux-PAM 1.5.2-6+deb12u2 (CVE-2025-6020, fixed
 # in deb12u3), zstd 1.5.4+dfsg2-5 (CVE-2026-124851) and zlib 1:1.2.13.dfsg-1 (CVE-2026-85091), both fixed in +deb12u1.
+# Also util-linux 2.38.1-5+deb12u3 (CVE-2026-53613, fixed in deb12u4) and glibc 2.36-9+deb12u14 (CVE-2026-136270,
+# fixed in deb12u15).
 # Nothing here runs apt or PAM, but they ship in the image. Delete this once the base image has the fixes.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends --only-upgrade apt libapt-pkg6.0 libpam-modules libpam-modules-bin \
     libpam-runtime libpam0g libzstd1 zlib1g \
+    bsdutils libblkid1 libmount1 libsmartcols1 libuuid1 mount util-linux libc-bin libc6 \
  && rm -rf /var/lib/apt/lists/*
 # npm, npx, corepack and yarn are not used at runtime. Removing them also removes their dependencies from image scans.
 # Aurora requires TLS and its CA is not in Node's trust store. Create the directory first: with --chmod, ADD gives any

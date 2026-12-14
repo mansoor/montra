@@ -14,6 +14,7 @@ import {
 } from '@montra/domain';
 import { catalogs } from '@montra/i18n';
 import {
+  BILL_PAYMENT_METHODS,
   CALENDAR_ITEM_KINDS,
   SANKEY_TRANSFER_KINDS,
   INTAKE_REASONS,
@@ -503,6 +504,7 @@ const DYNAMIC: Record<string, readonly string[]> = {
   'budget.tab_': ['plan', 'bills', 'income', 'moves'],
   'billers.cadence_': ['monthly', 'bimonthly', 'quarterly', 'semiannual', 'yearly'],
   'billers.status_': ['open', 'overdue', 'paid', 'void'],
+  'bill_payment.method_': BILL_PAYMENT_METHODS,
   'cadence.': ['weekly', 'biweekly', 'semimonthly', 'monthly', 'quarterly', 'yearly'],
   'calendar.status_': ['upcoming', 'paid', 'overdue'],
   'calendar.kind_': CALENDAR_ITEM_KINDS,

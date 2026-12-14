@@ -27,6 +27,7 @@ RUN go get \
   golang.org/x/net@v0.62.0 \
   golang.org/x/text@v0.43.0 \
   google.golang.org/grpc@v1.85.0 \
+  github.com/nyaruka/phonenumbers@v1.8.1 \
   && go mod tidy
 # No cgo means no SQLite, which only `dsn: memory` uses. Every environment sets DSN to Postgres.
 # Without -buildvcs=false the changed go.mod stamps a "+dirty" version, and Trivy reads that as older than the release.

@@ -312,6 +312,7 @@ The budget is the core of R1. Its job is to match planned spending to expected i
 | FLOW-05 | Calendar view of bills and paydays. | S |
 | FLOW-06 | Consolidated view across entities, with owner draws and contributions between entities shown as transfers, not spending. | M |
 | FLOW-07 | Net worth: assets (accounts, property values) minus liabilities (cards, loans, mortgages). | S |
+| FLOW-08 | A household bill can be marked paid by hand, on the web and the phone, with the day it was paid, the amount, how and from which account, a confirmation or authorization number, a note and the payment's receipt files. It makes no transaction: the payment is linked when it comes in, or by hand (ADR-0060). | S |
 
 ### 4.3 AI budget recommendations (basic, R1)
 
@@ -368,6 +369,7 @@ R1 targets sole proprietors, freelancers and single-member LLCs with up to about
 | BIZ-24 | Local and other registrations: the fictitious business name (DBA) with its county and expiry, the city business licence and its expiry, and any other registration (label, number, issuer, expiry); a "renew by" reminder 30 days before an expiry. | S |
 | BIZ-25 | The owner on payroll: a person can be marked as an owner; an owner added as an employee of a sole proprietorship (or a single-member LLC taxed as one) is warned that they can't be their own W-2 employee and should take owner draws; a partner is told partners take guaranteed payments; an S-corp owner-employee is reminded of a reasonable salary. | S |
 | BIZ-26 | Tax account numbers (EIN, EDD account, FTB ID, CDTFA permit) are shown masked to their last four, and shown in full one at a time after a recent sign-in, each view logged. The phone shows the entity type, return form and masked EIN read-only. | M |
+| BIZ-27 | A business's bill payment records how it was paid, the confirmation or authorization number, a note and the payment's receipt files, when it's recorded or afterwards (ADR-0060). | S |
 
 ### 5.1 Payroll (moved into scope on 2026-11-10)
 

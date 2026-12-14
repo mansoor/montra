@@ -92,9 +92,12 @@ import type {
   UpdateBillerRequest,
   BillerDto,
   HouseholdBillDto,
+  BillPaymentDto,
+  BillPaymentMethod,
   CreateHouseholdBillRequest,
   UpdateHouseholdBillRequest,
   SetHouseholdBillPagesRequest,
+  PayHouseholdBillRequest,
   FiledBillDto,
   CreateScanRequest,
   ScanBillDetectedDto,
@@ -434,6 +437,8 @@ import type {
   CreatePartyRequest,
   CreateTripRequest,
   RecordPaymentRequest,
+  PayBillRequest,
+  BillPaymentDetailsRequest,
   SendInvoiceRequest,
   UpdateBillRequest,
   UpdateBusinessProfileRequest,
@@ -637,6 +642,8 @@ export type CreateInvoiceInput = z.input<typeof CreateInvoiceRequest>;
 export type UpdateInvoiceInput = z.input<typeof UpdateInvoiceRequest>;
 export type SendInvoiceInput = z.input<typeof SendInvoiceRequest>;
 export type RecordPaymentInput = z.input<typeof RecordPaymentRequest>;
+export type PayBillInput = z.input<typeof PayBillRequest>;
+export type BillPaymentDetailsInput = z.input<typeof BillPaymentDetailsRequest>;
 export type CreateBillInput = z.input<typeof CreateBillRequest>;
 export type UpdateBillInput = z.input<typeof UpdateBillRequest>;
 export type CreateTripInput = z.input<typeof CreateTripRequest>;
@@ -912,6 +919,7 @@ export type UpdateBillerInput = z.input<typeof UpdateBillerRequest>;
 export type CreateHouseholdBillInput = z.input<typeof CreateHouseholdBillRequest>;
 export type UpdateHouseholdBillInput = z.input<typeof UpdateHouseholdBillRequest>;
 export type SetHouseholdBillPagesInput = z.input<typeof SetHouseholdBillPagesRequest>;
+export type PayHouseholdBillInput = z.input<typeof PayHouseholdBillRequest>;
 export type CreateScanInput = z.input<typeof CreateScanRequest>;
 export type UpdateExpectedIncomeInput = z.input<typeof UpdateExpectedIncomeRequest>;
 export type AcceptRecommendationInput = z.input<typeof AcceptRecommendationRequest>;
@@ -2180,8 +2188,13 @@ export class ApiClient {
       this.ws(workspaceId, `/bills/${enc(id)}/candidates`),
     ).then((r) => r.data);
   }
-  payBill(workspaceId: string, id: string, input: RecordPaymentInput) {
+  /** Links or records the payment, with how it was paid (ADR-0060 §3). */
+  payBill(workspaceId: string, id: string, input: PayBillInput) {
     return this.request<BillDto>('POST', this.ws(workspaceId, `/bills/${enc(id)}/payment`), input);
+  }
+  /** ADR-0060 §3: how a paid bill was paid (method, confirmation number, note, receipt files), changed after. */
+  setBillPaymentDetails(workspaceId: string, id: string, input: BillPaymentDetailsInput) {
+    return this.request<BillDto>('PUT', this.ws(workspaceId, `/bills/${enc(id)}/payment/details`), input);
   }
   removeBillPayment(workspaceId: string, id: string) {
     return this.request<BillDto>('DELETE', this.ws(workspaceId, `/bills/${enc(id)}/payment`));
@@ -3162,7 +3175,32 @@ export class ApiClient {
       input,
     );
   }
-  /** Path of a bill's page (for a link or <img src>, through the same-origin proxy in the browser). */
+  /**
+   * ADR-0060 §2: marks the bill paid by hand (no transaction is made; the payment is linked when it comes in), or
+   * changes how a paid one was paid. Receipt files are uploaded first with `uploadHouseholdBillFile`.
+   */
+  payHouseholdBill(workspaceId: string, id: string, input: PayHouseholdBillInput) {
+    return this.request<HouseholdBillDto>(
+      'PUT',
+      this.ws(workspaceId, `/household-bills/${enc(id)}/payment`),
+      input,
+    );
+  }
+  /** A bill marked paid by hand, open again; its receipt files go to the Trash. */
+  unpayHouseholdBill(workspaceId: string, id: string, version: number) {
+    return this.request<HouseholdBillDto>(
+      'DELETE',
+      this.ws(workspaceId, `/household-bills/${enc(id)}/payment${query({ version })}`),
+    );
+  }
+  /** Payments in the books that could be this bill's, to link by hand. */
+  listHouseholdBillCandidates(workspaceId: string, id: string) {
+    return this.request<{ data: PaymentCandidateDto[] }>(
+      'GET',
+      this.ws(workspaceId, `/household-bills/${enc(id)}/candidates`),
+    ).then((r) => r.data);
+  }
+  /** Path of a bill's page or payment receipt (for a link or <img src>, through the same-origin proxy in the browser). */
   householdBillFilePath(workspaceId: string, id: string, fileId: string) {
     return this.baseUrl + this.ws(workspaceId, `/household-bills/${enc(id)}/files/${enc(fileId)}`);
   }
@@ -3915,6 +3953,8 @@ export type {
   ExpectedIncomeDto,
   BillerDto,
   HouseholdBillDto,
+  BillPaymentDto,
+  BillPaymentMethod,
   FiledBillDto,
   ScanBillDetectedDto,
   ScanDto,

@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Inject,
   Param,
@@ -16,6 +17,7 @@ import {
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import {
   CreateHouseholdBillRequest,
+  PayHouseholdBillRequest,
   SetHouseholdBillPagesRequest,
   UpdateHouseholdBillRequest,
   type FiledBillDto,
@@ -97,6 +99,27 @@ export class HouseholdBillsController {
   setPages(@Ctx() ctx: RequestContext, @Param('id') id: string, @Body() body: unknown) {
     requireRole(ctx, ...WRITERS);
     return this.bills.setPages(dbCtx(ctx), parse(z.uuid(), id), parse(SetHouseholdBillPagesRequest, body));
+  }
+
+  /** ADR-0060 §2: marks it paid by hand (no transaction is made), or changes how it was paid. */
+  @Put(':id/payment')
+  pay(@Ctx() ctx: RequestContext, @Param('id') id: string, @Body() body: unknown) {
+    requireRole(ctx, ...WRITERS);
+    return this.bills.pay(dbCtx(ctx), parse(z.uuid(), id), parse(PayHouseholdBillRequest, body));
+  }
+
+  /** A bill marked paid by hand, open again; `version` is the bill's. */
+  @Delete(':id/payment')
+  unpay(@Ctx() ctx: RequestContext, @Param('id') id: string, @Query() q: unknown) {
+    requireRole(ctx, ...WRITERS);
+    const { version } = parse(z.object({ version: z.coerce.number().int().positive() }), q);
+    return this.bills.unpay(dbCtx(ctx), parse(z.uuid(), id), version);
+  }
+
+  /** Payments in the books that could be this bill's, to link by hand. */
+  @Get(':id/candidates')
+  async candidates(@Ctx() ctx: RequestContext, @Param('id') id: string) {
+    return { data: await this.bills.candidates(dbCtx(ctx), parse(z.uuid(), id)) };
   }
 
   @Get(':id/files/:fileId')

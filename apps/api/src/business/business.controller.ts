@@ -8,6 +8,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
   Req,
   Res,
@@ -17,6 +18,7 @@ import {
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import {
   AccountingExportQuery,
+  BillPaymentDetailsRequest,
   BillStatus,
   BusinessDashboardQuery,
   BusinessRevealRequest,
@@ -28,6 +30,7 @@ import {
   InvoiceStatus,
   OtherRegistrationInput,
   PartyKind,
+  PayBillRequest,
   RecordPaymentRequest,
   SendInvoiceRequest,
   SetTaxLineRequest,
@@ -335,7 +338,13 @@ export class BusinessController {
 
   @Post('bills/:id/payment')
   payBill(@Ctx() ctx: RequestContext, @Param('id') id: string, @Body() body: unknown) {
-    return this.bills.pay(dbCtx(ctx), parse(Id, id), parse(RecordPaymentRequest, body));
+    return this.bills.pay(dbCtx(ctx), parse(Id, id), parse(PayBillRequest, body));
+  }
+
+  /** ADR-0060 §3: how a paid bill was paid (method, confirmation number, note, receipt files), changed after. */
+  @Put('bills/:id/payment/details')
+  billPaymentDetails(@Ctx() ctx: RequestContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.bills.paymentDetails(dbCtx(ctx), parse(Id, id), parse(BillPaymentDetailsRequest, body));
   }
 
   @Delete('bills/:id/payment')
