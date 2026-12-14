@@ -3639,12 +3639,20 @@ Phase 11 leftovers:
   the vault as a PDF of their own (`household_bill_payment`, `bill_payment` in `app.vault_file_record`). Web and phone
   screens are next.
   - Tests: api `billers.test.ts` ("how a bill was paid").
-- **How a bill was paid: web** (ADR-0060 §6; FLOW-08 partial, BIZ-27 done). Budget → Bills has **Mark paid** on a bill
+- **How a bill was paid: phone** (ADR-0060 §6; FLOW-08 done; owner, 2026-12-14). The bills screen has "Mark paid" on
+  a bill due and "Payment details" on a paid one, for those who record; a paid bill shows "Paid <date>" and its
+  confirmation number. Both open `bills/pay`: date paid (today by default), amount (the bill's), how it was paid
+  (chips), confirmation or authorization number, note and payment receipts (scanned, a photo, or a photo or PDF from
+  Files, uploaded as a bill's pages are; each can be removed) and the account it was paid from (the bill's books' open
+  accounts). It says no transaction is added. A bill marked paid by hand has "Mark unpaid", after a confirmation; one
+  Montra matched to its payment doesn't. Linking a payment by hand, and opening a receipt's file, are web only.
+  - Tests: mobile `screens-test/bills.test.tsx` ("how a bill was paid").
+- **How a bill was paid: web** (ADR-0060 §6; FLOW-08 and BIZ-27 done). Budget → Bills has **Mark paid** on a bill
   due and **Payment details** on a paid one: date paid, amount, paid from, how, the confirmation or authorization
   number, a note and receipt files (photo or PDF, added and removed), and "Link a payment from your transactions" from
   the bill's candidates. A paid bill shows "Paid <date> · Confirmation … · n receipts"; one marked paid by hand has
   **Mark unpaid** (asks first). A business's bill takes the same details in its payment form, and **Payment details**
-  once paid. The bills list has its own status line. The phone is next.
+  once paid. The bills list has its own status line.
   - Tests: web `lib/bill-payment.test.ts`; e2e `bills.spec.ts` ("marked paid by hand").
 
 ---

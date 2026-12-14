@@ -685,8 +685,8 @@
     "accounts and asset accounts in the base currency with a trend, and your share of property values"
   ],
   "FLOW-08": [
-    "partial",
-    "API (ADR-0060, migration 0099): mark paid by hand with no transaction, payment date, amount, method, account, confirmation number, note and receipt files; the payment is linked when it comes in or by hand; web: Mark paid and Payment details on Budget → Bills with candidates to link; phone to come"
+    "done",
+    "ADR-0060, migration 0099: mark paid by hand with no transaction, payment date, amount, method, account, confirmation number, note and receipt files; the payment is linked when it comes in or by hand; web: Mark paid and Payment details on Budget → Bills with candidates to link; phone: bills/pay (account and linking on the web)"
   ],
   "REC-01": [
     "done",
