@@ -2011,9 +2011,23 @@ async function aboutFile(
           left join app.app_user u on u.id = m.linked_user_id
          where h.workspace_id = ${workspaceId}::uuid and ${fileId}::uuid = any (h.attachment_ids)
         union all
+        -- ADR-0060 §4: a payment's receipt: the bill's hints, dated the day it was paid.
+        select coalesce(h.paid_on, h.due_date)::text, coalesce(nullif(btrim(u.display_name), ''), m.name), e.name,
+               e.type, null, coalesce(h.payment_amount_minor, h.amount_minor)::text, h.currency, null
+          from app.household_bill h
+          join app.entity e on e.workspace_id = h.workspace_id and e.id = h.entity_id
+          left join app.family_member m on m.workspace_id = h.workspace_id and m.id = h.member_id
+          left join app.app_user u on u.id = m.linked_user_id
+         where h.workspace_id = ${workspaceId}::uuid and ${fileId}::uuid = any (h.payment_file_ids)
+        union all
         select b.bill_date::text, null, e.name, e.type, null, b.amount_minor::text, b.currency, null
           from app.bill b join app.entity e on e.workspace_id = b.workspace_id and e.id = b.entity_id
          where b.workspace_id = ${workspaceId}::uuid and ${fileId}::uuid = any (b.attachment_ids)
+        union all
+        select coalesce(t.txn_date, b.due_date)::text, null, e.name, e.type, null, b.amount_minor::text, b.currency, null
+          from app.bill b join app.entity e on e.workspace_id = b.workspace_id and e.id = b.entity_id
+          left join app.transaction t on t.workspace_id = b.workspace_id and t.id = b.transaction_id
+         where b.workspace_id = ${workspaceId}::uuid and ${fileId}::uuid = any (b.payment_file_ids)
          limit 1`;
       break;
     default:

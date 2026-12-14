@@ -8,6 +8,7 @@ import { Money } from '../money';
 import { StatusLine, useAction } from '../use-action';
 import { AddBill } from './add-bill';
 import { RecordPages } from '../record-pages';
+import { HouseholdBillPayment } from './household-bill-payment';
 
 const CADENCES = ['monthly', 'bimonthly', 'quarterly', 'semiannual', 'yearly'] as const;
 
@@ -22,6 +23,8 @@ export function BillersManager({
   billers,
   members,
   bills = [],
+  accounts = [],
+  today,
   addBill,
 }: {
   workspaceId: string;
@@ -31,11 +34,17 @@ export function BillersManager({
   members: FamilyMemberDto[];
   /** Bills filed for these providers (scanned on the phone, uploaded or typed in on the web). */
   bills?: HouseholdBillDto[];
+  /** Accounts a bill may have been paid from (ADR-0060). */
+  accounts?: { id: string; name: string }[];
+  /** The workspace's today: a bill marked paid is paid today unless changed. */
+  today: string;
   /** "Add a bill", for logins that can write these books; absent otherwise. */
   addBill?: Omit<ComponentProps<typeof AddBill>, 'workspaceId' | 'categories'>;
 }) {
   const { t } = useI18n();
   const { run, busy, message } = useAction();
+  /** The bills' own actions (void, mark paid), whose outcome shows under the bills. */
+  const billAction = useAction();
   const utilities = categories.find((c) => c.name === 'Utilities') ?? categories[0];
   const blank = {
     name: '',
@@ -48,6 +57,8 @@ export function BillersManager({
   const [form, setForm] = useState(blank);
   /** The bill whose pages are open for moving or removing (ADR-0059 §4). */
   const [pagesOf, setPagesOf] = useState<string | null>(null);
+  /** The bill whose payment form is open (ADR-0060). */
+  const [payOf, setPayOf] = useState<string | null>(null);
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) =>
     setForm({ ...form, [k]: e.target.value });
   const categoryName = new Map(categories.map((c) => [c.id, c.name]));
@@ -186,17 +197,41 @@ export function BillersManager({
                         >
                           {t(`billers.status_${b.status}`)}
                         </span>
+                        {b.payment && (
+                          <span className="mt-0.5 block text-xs text-muted" data-testid="bill-paid-on">
+                            {t('bill_payment.paid_label')} <DateText date={b.payment.paidOn} />
+                            {b.payment.reference &&
+                              ` · ${t('bill_payment.reference_short', { reference: b.payment.reference })}`}
+                            {b.payment.fileIds.length > 0 &&
+                              ` · ${t('bill_payment.receipt_count', { count: b.payment.fileIds.length })}`}
+                          </span>
+                        )}
                       </td>
                       {addBill && (
                         <td className="px-2 py-2">
+                          {(b.status === 'open' || b.status === 'overdue' || b.status === 'paid') && (
+                            <button
+                              type="button"
+                              className="mr-3 text-sm underline"
+                              aria-expanded={payOf === b.id}
+                              aria-label={
+                                b.status === 'paid'
+                                  ? t('bill_payment.details_named', { name: b.billerName })
+                                  : t('bill_payment.mark_paid_named', { name: b.billerName })
+                              }
+                              onClick={() => setPayOf(payOf === b.id ? null : b.id)}
+                            >
+                              {b.status === 'paid' ? t('bill_payment.details') : t('bill_payment.mark_paid')}
+                            </button>
+                          )}
                           {(b.status === 'open' || b.status === 'overdue') && (
                             <button
                               type="button"
                               className="text-sm underline"
-                              disabled={busy}
+                              disabled={billAction.busy}
                               aria-label={t('billers.bill_void_named', { name: b.billerName })}
                               onClick={() =>
-                                void run(
+                                void billAction.run(
                                   () =>
                                     browserApi.updateHouseholdBill(workspaceId, b.id, {
                                       void: true,
@@ -223,6 +258,20 @@ export function BillersManager({
                         </td>
                       )}
                     </tr>
+                    {addBill && payOf === b.id && (
+                      <tr>
+                        <td colSpan={5} className="px-4 py-3">
+                          <HouseholdBillPayment
+                            workspaceId={workspaceId}
+                            bill={b}
+                            accounts={accounts}
+                            today={today}
+                            action={billAction}
+                            onClose={() => setPayOf(null)}
+                          />
+                        </td>
+                      </tr>
+                    )}
                     {addBill && pagesOf === b.id && (
                       <tr>
                         <td colSpan={5} className="px-4 py-3">
@@ -244,6 +293,11 @@ export function BillersManager({
                 ))}
               </tbody>
             </table>
+          )}
+          {billAction.message && (
+            <div className="border-t border-line px-4 py-2.5">
+              <StatusLine message={billAction.message} />
+            </div>
           )}
         </section>
       )}

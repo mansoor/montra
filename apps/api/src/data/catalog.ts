@@ -117,11 +117,11 @@ export const plainName = (column: string) => column.replace(/_enc$/, '');
  * row it holds that holds it (a payslip's only with the payslip, PAY-09). A test pins this list against the schema.
  */
 export const FILE_HOLDERS: Readonly<Record<string, readonly string[]>> = {
-  bill: ['attachment_ids'],
+  bill: ['attachment_ids', 'payment_file_ids'],
   business_profile: ['logo_file_id'],
   document_intake: ['file_ids'],
   document_scan: ['file_ids'],
-  household_bill: ['attachment_ids'],
+  household_bill: ['attachment_ids', 'payment_file_ids'],
   import_batch: ['file_id'],
   invoice: ['pdf_file_id'],
   lease: ['attachment_ids'],

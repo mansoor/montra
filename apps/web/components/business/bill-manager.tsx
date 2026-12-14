@@ -13,6 +13,7 @@ import { DateText, useI18n } from '../i18n';
 import { Money } from '../money';
 import { StatusLine, useAction } from '../use-action';
 import { useConfirm } from '../ui/confirm-dialog';
+import { extrasInput, extrasOf, PaymentExtrasFields, type PaymentExtras } from '../bills/payment-extras';
 
 const NEW = '__new';
 
@@ -55,6 +56,9 @@ export function BillManager({
   const [candidates, setCandidates] = useState<PaymentCandidateDto[]>([]);
   const [accountId, setAccountId] = useState(defaultAccountId ?? accounts[0]?.id ?? '');
   const [payDate, setPayDate] = useState(today);
+  /** How it was paid (ADR-0060): on recording the payment, or changed after on a paid bill (`detailsOf`). */
+  const [extras, setExtras] = useState<PaymentExtras>(extrasOf(null));
+  const [detailsOf, setDetailsOf] = useState<string | null>(null);
   const name = new Map(accounts.map((a) => [a.id, a.name]));
 
   function add(e: React.FormEvent) {
@@ -124,6 +128,8 @@ export function BillManager({
   }
 
   async function openPay(b: BillDto) {
+    setDetailsOf(null);
+    setExtras(extrasOf(null));
     setPaying(b.id);
     setCandidates(await browserApi.listBillCandidates(workspaceId, b.id));
   }
@@ -143,6 +149,16 @@ export function BillManager({
                     </p>
                     <p className="text-xs text-muted">
                       {t('bills.due')} <DateText date={b.dueDate} />
+                      {b.payment && (
+                        <>
+                          {' · '}
+                          {t('bill_payment.paid_label')} <DateText date={b.payment.paidOn} />
+                          {b.payment.reference &&
+                            ` · ${t('bill_payment.reference_short', { reference: b.payment.reference })}`}
+                          {b.payment.fileIds.length > 0 &&
+                            ` · ${t('bill_payment.receipt_count', { count: b.payment.fileIds.length })}`}
+                        </>
+                      )}
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-3">
@@ -171,6 +187,18 @@ export function BillManager({
                     )}
                     {b.status === 'paid' && b.transactionId && (
                       <>
+                        <button
+                          type="button"
+                          className="text-sm underline"
+                          aria-expanded={detailsOf === b.id}
+                          onClick={() => {
+                            setPaying(null);
+                            setExtras(extrasOf(b.payment));
+                            setDetailsOf(detailsOf === b.id ? null : b.id);
+                          }}
+                        >
+                          {t('bill_payment.details')}
+                        </button>
                         <Link
                           href={`/w/${workspaceId}/transactions/${b.transactionId}`}
                           className="text-sm underline"
@@ -204,6 +232,42 @@ export function BillManager({
                     )}
                   </div>
                 </div>
+                {detailsOf === b.id && b.payment && (
+                  <form
+                    className="space-y-3 rounded-md border border-line p-3"
+                    aria-label={t('bill_payment.details')}
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void run(
+                        () =>
+                          browserApi.setBillPaymentDetails(workspaceId, b.id, {
+                            ...extrasInput(extras),
+                            version: b.version,
+                          }),
+                        t('bill_payment.saved_business'),
+                      ).then((r) => {
+                        if (r) setDetailsOf(null);
+                      });
+                    }}
+                  >
+                    <PaymentExtrasFields
+                      value={extras}
+                      onChange={setExtras}
+                      disabled={busy}
+                      upload={(f) => browserApi.uploadBusinessFile(workspaceId, f, f.name)}
+                      fileHref={(fileId) => browserApi.billFilePath(workspaceId, b.id, fileId)}
+                      onError={(text) => setMessage({ tone: 'bad', text })}
+                    />
+                    <div className="flex flex-wrap gap-2">
+                      <button type="submit" className="btn-primary" disabled={busy}>
+                        {t('bill_payment.save')}
+                      </button>
+                      <button type="button" className="btn-ghost" onClick={() => setDetailsOf(null)}>
+                        {t('common.cancel')}
+                      </button>
+                    </div>
+                  </form>
+                )}
                 {paying === b.id && (
                   <div className="space-y-2 rounded-md border border-line p-3">
                     {candidates.length > 0 && (
@@ -223,7 +287,10 @@ export function BillManager({
                               onClick={() =>
                                 run(
                                   () =>
-                                    browserApi.payBill(workspaceId, b.id, { transactionId: c.transactionId }),
+                                    browserApi.payBill(workspaceId, b.id, {
+                                      transactionId: c.transactionId,
+                                      ...extrasInput(extras),
+                                    }),
                                   t('bills.paid'),
                                 ).then(() => setPaying(null))
                               }
@@ -234,6 +301,14 @@ export function BillManager({
                         ))}
                       </ul>
                     )}
+                    <PaymentExtrasFields
+                      value={extras}
+                      onChange={setExtras}
+                      disabled={busy}
+                      upload={(f) => browserApi.uploadBusinessFile(workspaceId, f, f.name)}
+                      fileHref={(fileId) => browserApi.billFilePath(workspaceId, b.id, fileId)}
+                      onError={(text) => setMessage({ tone: 'bad', text })}
+                    />
                     <div className="flex flex-wrap items-end gap-2">
                       <label>
                         <span className="field-label">{t('bills.pay_from')}</span>
@@ -269,6 +344,7 @@ export function BillManager({
                                 accountId,
                                 date: payDate,
                                 amount: b.amount,
+                                ...extrasInput(extras),
                               }),
                             t('bills.paid'),
                           ).then(() => setPaying(null))

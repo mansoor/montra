@@ -2,7 +2,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { addDays, addMonths, fromParts, parts, todayIn } from '@montra/domain';
 import { encodeFakeReceiptImage } from '@montra/ai-gateway';
+import { Db } from '../src/db/database.js';
 import { Worker } from '../src/jobs/queue.js';
+import { fileRecord } from '../src/renditions/record-renditions.js';
 import { PayslipJobs } from '../src/payslips/payslip-jobs.js';
 import { ScanJobs } from '../src/scans/scan-jobs.js';
 import { startHarness, type Client, type Harness } from './harness.js';
@@ -275,5 +277,268 @@ describe('scanned bills (ADR-0048 §4)', () => {
         expenseAccountId: utilities.id,
       }),
     );
+  });
+});
+
+describe('how a bill was paid (ADR-0060)', () => {
+  const due = addDays(today, 5);
+  let water: any;
+  let bill: any;
+  const fileBody = async (billId: string, fileId: string) =>
+    h.app.inject({
+      method: 'GET',
+      url: url(`/household-bills/${billId}/files/${fileId}`),
+      headers: { authorization: 'Bearer dev:billers@example.com' },
+    });
+
+  it('marks a household bill paid by hand, with its confirmation number and receipt, making no transaction', async () => {
+    water = (await c.post(url('/billers'), { categoryId: cat('Utilities'), name: 'Lakeside Water' })).body;
+    const filed = await c.post(url('/household-bills'), { billerId: water.id, amount: '4500', dueDate: due });
+    bill = (await c.get(url(`/household-bills/${filed.body.id}`))).body;
+    expect(bill).toMatchObject({ status: 'open', payment: null });
+    const txnsBefore = (await c.get(url('/transactions?limit=200'))).body.data.length;
+
+    const receipt = await upload(
+      encodeFakeReceiptImage('PAYMENT CONFIRMED\nLAKESIDE WATER\n$45.00'),
+      'paid.png',
+    );
+    const paid = await c.put(url(`/household-bills/${bill.id}/payment`), {
+      paidOn: today,
+      method: 'online',
+      accountId: checking,
+      reference: ' AUTH-77812 ',
+      note: 'Paid on the water district website',
+      fileIds: [receipt.fileId],
+      version: bill.version,
+    });
+    expect(paid.status).toBe(200);
+    expect(paid.body).toMatchObject({
+      status: 'paid',
+      transactionId: null,
+      fileIds: [],
+      payment: {
+        paidOn: today,
+        amount: '4500',
+        source: 'manual',
+        method: 'online',
+        accountId: checking,
+        reference: 'AUTH-77812',
+        note: 'Paid on the water district website',
+        fileIds: [receipt.fileId],
+        transactionId: null,
+      },
+    });
+    bill = paid.body;
+    expect((await c.get(url('/transactions?limit=200'))).body.data.length).toBe(txnsBefore);
+    expect((await fileBody(bill.id, receipt.fileId)).statusCode).toBe(200);
+    // The receipt is a record of its own for the vault, apart from the bill's pages.
+    const ownerId = (await c.get('/v1/me')).body.id as string;
+    const record = await h.app
+      .get(Db)
+      .run({ workspaceId: wsId, userId: ownerId }, (trx) => fileRecord(trx, receipt.fileId));
+    expect(record).toMatchObject({
+      holder: 'household_bill_payment',
+      recordId: bill.id,
+      fileIds: [receipt.fileId],
+    });
+  });
+
+  it('links the payment when it comes into the books, keeping what the person recorded', async () => {
+    await c.post(url('/transactions'), {
+      date: addDays(today, 2),
+      accountId: checking,
+      amount: usd('-4500'),
+      payee: 'LAKESIDE WATER UTIL',
+      categoryId: cat('Utilities'),
+    });
+    const after = (await c.get(url('/household-bills'))).body.data.find((b: any) => b.id === bill.id);
+    expect(after.transactionId).toEqual(expect.any(String));
+    expect(after.payment).toMatchObject({
+      paidOn: today,
+      source: 'manual',
+      reference: 'AUTH-77812',
+      transactionId: after.transactionId,
+    });
+    bill = after;
+  });
+
+  it('changes the details, refuses a stale version, and sends a removed receipt to the Trash', async () => {
+    const stale = await c.put(url(`/household-bills/${bill.id}/payment`), {
+      paidOn: today,
+      reference: 'X',
+      version: bill.version - 1,
+    });
+    expect(stale.status).toBe(409);
+    const old = bill.payment.fileIds[0];
+    const next = await upload(encodeFakeReceiptImage('RECEIPT 2'), 'paid-2.png');
+    const changed = await c.put(url(`/household-bills/${bill.id}/payment`), {
+      paidOn: today,
+      reference: null,
+      fileIds: [next.fileId],
+      version: bill.version,
+    });
+    expect(changed.status).toBe(200);
+    expect(changed.body.payment).toMatchObject({
+      reference: null,
+      note: 'Paid on the water district website',
+      fileIds: [next.fileId],
+    });
+    expect((await fileBody(bill.id, old)).statusCode).toBe(404);
+    bill = changed.body;
+  });
+
+  it('adds details to a bill Montra matched, which stays matched and can’t be made unpaid', async () => {
+    const comcast = (await c.get(url('/household-bills?status=paid'))).body.data.find(
+      (b: any) => b.billerName === 'Comcast',
+    );
+    expect(comcast.payment).toMatchObject({ source: 'auto', paidOn: today, amount: '11245' });
+    const res = await c.put(url(`/household-bills/${comcast.id}/payment`), {
+      paidOn: comcast.payment.paidOn,
+      reference: 'CONF 5521',
+      method: 'card',
+      version: comcast.version,
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.payment).toMatchObject({
+      source: 'auto',
+      reference: 'CONF 5521',
+      method: 'card',
+      transactionId: comcast.transactionId,
+    });
+    const undo = await c.delete(url(`/household-bills/${comcast.id}/payment?version=${res.body.version}`));
+    expect(undo.status).toBe(422);
+    expect(undo.body.code).toBe('bill.matched');
+  });
+
+  it('makes a bill marked paid by hand open again, and links a payment chosen from the candidates', async () => {
+    const filed = await c.post(url('/household-bills'), {
+      billerId: water.id,
+      amount: '5100',
+      dueDate: addDays(today, 40),
+    });
+    let b = (await c.get(url(`/household-bills/${filed.body.id}`))).body;
+    const receipt = await upload(encodeFakeReceiptImage('CHECK 1042'), 'check.png');
+    b = (
+      await c.put(url(`/household-bills/${b.id}/payment`), {
+        paidOn: today,
+        method: 'check',
+        fileIds: [receipt.fileId],
+        version: b.version,
+      })
+    ).body;
+    expect(b.status).toBe('paid');
+    const undone = await c.delete(url(`/household-bills/${b.id}/payment?version=${b.version}`));
+    expect(undone.status).toBe(200);
+    expect(undone.body).toMatchObject({ status: 'open', payment: null, transactionId: null });
+    expect((await fileBody(b.id, receipt.fileId)).statusCode).toBe(404);
+
+    // A payment of another amount isn't matched, but can be linked by hand.
+    const t = (
+      await c.post(url('/transactions'), {
+        date: addDays(today, 38),
+        accountId: checking,
+        amount: usd('-5000'),
+        payee: 'Water',
+        categoryId: cat('Utilities'),
+      })
+    ).body;
+    const cands = (await c.get(url(`/household-bills/${b.id}/candidates`))).body.data;
+    expect(cands.map((x: any) => x.transactionId)).toContain(t.id);
+    const linked = await c.put(url(`/household-bills/${b.id}/payment`), {
+      paidOn: addDays(today, 38),
+      amount: '5000',
+      transactionId: t.id,
+      version: undone.body.version,
+    });
+    expect(linked.status).toBe(200);
+    expect(linked.body.payment).toMatchObject({ source: 'manual', amount: '5000', transactionId: t.id });
+    // The same payment can't be another bill's.
+    const other = (
+      await c.post(url('/household-bills'), { billerId: water.id, amount: '5000', dueDate: due })
+    ).body;
+    const otherBill = (await c.get(url(`/household-bills/${other.id}`))).body;
+    const twice = await c.put(url(`/household-bills/${other.id}/payment`), {
+      paidOn: today,
+      transactionId: t.id,
+      version: otherBill.version,
+    });
+    expect(twice.status).toBe(422);
+  });
+
+  it("records how a business's bill was paid, and changes it after", async () => {
+    const biz = (
+      await c.post(url('/entities'), { type: 'business', name: 'Workshop', businessType: 'sole_prop' })
+    ).body.id;
+    const cats = (await c.get(url(`/categories?entityId=${biz}`))).body.data;
+    const expense = cats.find((x: any) => x.type === 'expense');
+    const vendor = (await c.post(url('/parties'), { entityId: biz, kind: 'vendor', name: 'Lumber Co' })).body;
+    const account = (
+      await c.post(url('/accounts'), {
+        name: 'Workshop checking',
+        kind: 'checking',
+        entityId: biz,
+        openingBalance: usd('100000'),
+        openingDate: addDays(today, -30),
+      })
+    ).body.id;
+    const created = (
+      await c.post(url('/bills'), {
+        entityId: biz,
+        partyId: vendor.id,
+        billDate: today,
+        dueDate: addDays(today, 15),
+        amount: '25000',
+        expenseAccountId: expense.id,
+      })
+    ).body;
+    expect(created.payment).toBeNull();
+    const receipt = await upload(encodeFakeReceiptImage('ACH CONFIRMATION'), 'ach.png');
+    const paid = await c.post(url(`/bills/${created.id}/payment`), {
+      accountId: account,
+      date: addDays(today, 1),
+      amount: '25000',
+      method: 'bank_transfer',
+      reference: 'ACH-0042',
+      fileIds: [receipt.fileId],
+    });
+    expect(paid.status).toBe(201);
+    expect(paid.body).toMatchObject({
+      status: 'paid',
+      payment: {
+        paidOn: addDays(today, 1),
+        amount: '25000',
+        source: 'manual',
+        method: 'bank_transfer',
+        accountId: account,
+        reference: 'ACH-0042',
+        fileIds: [receipt.fileId],
+        transactionId: paid.body.transactionId,
+      },
+    });
+    const ownerId = (await c.get('/v1/me')).body.id as string;
+    const record = await h.app
+      .get(Db)
+      .run({ workspaceId: wsId, userId: ownerId }, (trx) => fileRecord(trx, receipt.fileId));
+    expect(record).toMatchObject({ holder: 'bill_payment', recordId: created.id });
+
+    const changed = await c.put(url(`/bills/${created.id}/payment/details`), {
+      note: 'Second ACH, the first bounced',
+      version: paid.body.version,
+    });
+    expect(changed.status).toBe(200);
+    expect(changed.body.payment).toMatchObject({
+      reference: 'ACH-0042',
+      note: 'Second ACH, the first bounced',
+    });
+
+    const removed = await c.delete(url(`/bills/${created.id}/payment`));
+    expect(removed.status).toBe(200);
+    expect(removed.body).toMatchObject({ status: 'open', payment: null });
+    const file = await h.app.inject({
+      method: 'GET',
+      url: url(`/bills/${created.id}/files/${receipt.fileId}`),
+      headers: { authorization: 'Bearer dev:billers@example.com' },
+    });
+    expect(file.statusCode).toBe(404);
   });
 });

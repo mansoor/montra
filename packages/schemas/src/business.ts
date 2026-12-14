@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { BUSINESS_TYPES } from '@montra/domain';
 import { CalendarDateDto, CurrencyCodeDto, Id } from './common.js';
 import { MinorDto } from './budgets.js';
+import { BillPaymentDetailsFields, BillPaymentDto } from './household-bills.js';
 
 // ----- Small business (BIZ-01..13, AI-10; design 03 §8, 04 §13, ADR-0017). Cash basis throughout. --------------
 
@@ -414,6 +415,8 @@ export const BillDto = z.object({
   notes: z.string().nullable(),
   fileIds: z.array(Id),
   transactionId: Id.nullable(),
+  /** How it was paid, when it's paid (ADR-0060, BIZ-27): its payment's date and amount, and the details given. */
+  payment: BillPaymentDto.nullable(),
   version: z.number().int(),
 });
 export type BillDto = z.infer<typeof BillDto>;
@@ -436,6 +439,20 @@ export const UpdateBillRequest = CreateBillRequest.omit({ entityId: true })
   .partial()
   .extend({ fileIds: z.array(Id).max(20).optional(), void: z.boolean().optional(), version: Version });
 export type UpdateBillRequest = z.output<typeof UpdateBillRequest>;
+
+/**
+ * POST /bills/:id/payment (ADR-0060, BIZ-27): as `RecordPaymentRequest` (link a payment, or record one from an account),
+ * with how it was paid.
+ */
+export const PayBillRequest = z.union([
+  z.object({ transactionId: Id, ...BillPaymentDetailsFields }),
+  z.object({ accountId: Id, date: CalendarDateDto, amount: PositiveMinor, ...BillPaymentDetailsFields }),
+]);
+export type PayBillRequest = z.output<typeof PayBillRequest>;
+
+/** PUT /bills/:id/payment/details: how a paid bill was paid, changed after (one Montra matched included). */
+export const BillPaymentDetailsRequest = z.object({ ...BillPaymentDetailsFields, version: Version });
+export type BillPaymentDetailsRequest = z.output<typeof BillPaymentDetailsRequest>;
 
 // ----- Mileage (BIZ-07) --------------------------------------------------------------------------------------
 
