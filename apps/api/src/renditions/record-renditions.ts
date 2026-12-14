@@ -35,7 +35,15 @@ export const RECORD_RENDER_JOB = 'record.render';
 /** Where a file is a page, as `app.vault_file_record` says. `other`: a record that holds it alone, sent as it is. */
 export interface FileRecord {
   holder:
-    'receipt' | 'household_bill' | 'bill' | 'reimbursement' | 'document_intake' | 'document_scan' | 'other';
+    | 'receipt'
+    | 'household_bill'
+    | 'household_bill_payment'
+    | 'bill'
+    | 'bill_payment'
+    | 'reimbursement'
+    | 'document_intake'
+    | 'document_scan'
+    | 'other';
   recordId: string | null;
   fileIds: string[];
   trashed: boolean;

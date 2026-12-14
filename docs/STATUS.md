@@ -3629,6 +3629,16 @@ Phase 11 leftovers:
   reads as a failure, not a crash. When the password works but the second-step check can't be made, sign-in stops there
   rather than going ahead on the password alone.
   - Tests: mobile `clients.test.ts`.
+- **How a bill was paid: API** (ADR-0060, migration 0099; FLOW-08, BIZ-27 partial; owner, 2026-12-14). A household bill
+  can be marked paid by hand (`PUT /household-bills/:id/payment`) with the day paid, amount, method, account, a
+  confirmation or authorization number, a note and the payment's receipt files. No transaction is made: `settle` links
+  the payment when it comes in (to the biller's payee, for the amount paid, 3 days before to 10 after the day paid), or
+  a person links one from `GET …/candidates`. A bill marked paid by hand can be made open again (`DELETE …/payment`); one
+  Montra matched can't, but takes the details. A business's bill takes the same details on `POST /bills/:id/payment` and
+  `PUT /bills/:id/payment/details`. Receipt files are kept apart from the bill's pages (`payment_file_ids`) and go to
+  the vault as a PDF of their own (`household_bill_payment`, `bill_payment` in `app.vault_file_record`). Web and phone
+  screens are next.
+  - Tests: api `billers.test.ts` ("how a bill was paid").
 
 ---
 

@@ -489,12 +489,12 @@ async function usedBy(
      where b.workspace_id = ${workspaceId}::uuid and b.file_id = any (${ids})
     union all
     select f, 'bill', h.id, concat_ws(' · ', bl.name, coalesce(h.bill_date, h.due_date)::text)
-      from app.household_bill h cross join unnest(h.attachment_ids) f
+      from app.household_bill h cross join unnest(h.attachment_ids || h.payment_file_ids) f
       left join app.biller bl on bl.workspace_id = h.workspace_id and bl.id = h.biller_id
      where h.workspace_id = ${workspaceId}::uuid and f = any (${ids})
     union all
     select f, 'bill', b.id, concat_ws(' · ', b.reference, b.bill_date::text)
-      from app.bill b cross join unnest(b.attachment_ids) f
+      from app.bill b cross join unnest(b.attachment_ids || b.payment_file_ids) f
      where b.workspace_id = ${workspaceId}::uuid and f = any (${ids})
     union all
     select f, 'lease', l.id, concat_ws(' · ', p.name, l.start_date::text)

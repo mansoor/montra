@@ -684,6 +684,10 @@
     "done",
     "accounts and asset accounts in the base currency with a trend, and your share of property values"
   ],
+  "FLOW-08": [
+    "partial",
+    "API (ADR-0060, migration 0099): mark paid by hand with no transaction, payment date, amount, method, account, confirmation number, note and receipt files; the payment is linked when it comes in or by hand; web and phone screens to come"
+  ],
   "REC-01": [
     "done",
     "cuts flexible categories to floors by priority; AI wording checked for invented numbers"
@@ -879,6 +883,10 @@
   "BIZ-26": [
     "partial",
     "masked to the last four with an audit-logged Show after a recent sign-in; sealed at rest with field encryption since migration 0089 (numbers stored before it are sealed by the worker's business.seal_tax_ids job); phone shows type, return form and masked EIN read-only; editing is web only; not run on a device"
+  ],
+  "BIZ-27": [
+    "partial",
+    "API (ADR-0060, migration 0099): Record payment takes the method, confirmation number, note and receipt files, changed after on a paid bill; web and phone screens to come"
   ],
   "REC-09": [
     "done",

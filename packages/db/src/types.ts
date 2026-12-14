@@ -1502,6 +1502,9 @@ export interface BillerTable {
   updated_at: Generated<Date>;
 }
 
+/** How a bill was paid (migration 0099, ADR-0060). */
+export type BillPaymentMethod = 'online' | 'card' | 'bank_transfer' | 'check' | 'cash' | 'other';
+
 /** A bill from a biller on personal books (migration 0050, ADR-0048 §4). */
 export interface HouseholdBillTable {
   workspace_id: string;
@@ -1519,6 +1522,15 @@ export interface HouseholdBillTable {
   attachment_ids: Generated<string[]>;
   transaction_id: string | null;
   paid_at: Date | null;
+  /** How it was paid (migration 0099, ADR-0060): set when paid. */
+  paid_on: CalendarDateCol | null;
+  paid_by: 'auto' | 'manual' | null;
+  payment_amount_minor: Int8 | null;
+  payment_method: BillPaymentMethod | null;
+  payment_account_id: string | null;
+  payment_reference: string | null;
+  payment_note: string | null;
+  payment_file_ids: Generated<string[]>;
   extraction: Json<Record<string, unknown>> | null;
   created_by: string | null;
   version: Int8Default;
@@ -2355,6 +2367,11 @@ export interface BillTable {
   transaction_id: string | null;
   payment_source: 'auto' | 'manual' | null;
   payment_spec: unknown;
+  /** How it was paid (migration 0099, ADR-0060). */
+  payment_method: BillPaymentMethod | null;
+  payment_reference: string | null;
+  payment_note: string | null;
+  payment_file_ids: Generated<string[]>;
   version: Int8Default;
   created_by: string | null;
   created_at: Generated<Date>;

@@ -26,6 +26,7 @@ const bill = (over: Partial<HouseholdBillDto> = {}): HouseholdBillDto => ({
   periodEnd: null,
   fileIds: ['f-1', 'f-2', 'f-3'],
   transactionId: null,
+  payment: null,
   warnings: [],
   version: 4,
   ...over,

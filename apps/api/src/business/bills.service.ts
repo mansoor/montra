@@ -8,14 +8,18 @@ import { newId, type BillRow, type Trx } from '@montra/db';
 import { addDays, asCurrencyCode, BILL_MATCH_DAYS, type CalendarDate } from '@montra/domain';
 import type {
   BillDto,
+  BillPaymentDetailsRequest,
+  BillPaymentDto,
   BillStatus,
   CreateBillRequest,
+  PayBillRequest,
   PaymentCandidateDto,
   RecordPaymentRequest,
   UpdateBillRequest,
 } from '@montra/schemas';
 import { AppError, notFound, unprocessable } from '../common/errors.js';
 import { Db } from '../db/database.js';
+import { changePaymentFiles } from '../renditions/record-pages.js';
 import { BusinessService } from './business.service.js';
 import { PaymentLinks } from './payment-links.service.js';
 import { businessEntity, dateOf, todayOf, type Ctx } from './shared.js';
@@ -86,7 +90,30 @@ export class BillsService {
       notes: r.notes,
       fileIds: r.attachment_ids,
       transactionId: r.transaction_id,
+      payment: await this.paymentOf(trx, ctx, r),
       version: Number(r.version),
+    };
+  }
+
+  /** How a paid bill was paid (ADR-0060 §3): its transaction's date, amount and account, and the details given. */
+  private async paymentOf(trx: Trx, ctx: Ctx, r: BillRow): Promise<BillPaymentDto | null> {
+    if (r.status !== 'paid' || !r.transaction_id) return null;
+    const t = await trx
+      .selectFrom('app.transaction')
+      .select([sql<string>`txn_date::text`.as('d'), sql<string | null>`spec->>'accountId'`.as('accountId')])
+      .where('workspace_id', '=', ctx.workspaceId)
+      .where('id', '=', r.transaction_id)
+      .executeTakeFirst();
+    return {
+      paidOn: dateOf(t?.d ?? r.due_date),
+      amount: String(r.amount_minor),
+      source: r.payment_source ?? 'manual',
+      method: r.payment_method,
+      accountId: t?.accountId ?? null,
+      reference: r.payment_reference,
+      note: r.payment_note,
+      fileIds: r.payment_file_ids,
+      transactionId: r.transaction_id,
     };
   }
 
@@ -198,7 +225,7 @@ export class BillsService {
   async file(ctx: Ctx, id: string, fileId: string) {
     return this.db.run(ctx, async (trx) => {
       const r = await this.row(trx, ctx, id);
-      if (!r.attachment_ids.includes(fileId)) throw notFound('File');
+      if (!r.attachment_ids.includes(fileId) && !r.payment_file_ids.includes(fileId)) throw notFound('File');
       return this.business.fileBytes(trx, ctx, fileId);
     });
   }
@@ -219,15 +246,40 @@ export class BillsService {
     });
   }
 
-  async pay(ctx: Ctx, id: string, req: RecordPaymentRequest, source: 'auto' | 'manual' = 'manual') {
+  async pay(ctx: Ctx, id: string, req: PayBillRequest, source: 'auto' | 'manual' = 'manual') {
     return this.db.run(ctx, (trx) => this.payIn(trx, ctx, id, req, source));
+  }
+
+  /** How a paid bill was paid, changed after (ADR-0060 §3), one Montra matched included. */
+  async paymentDetails(ctx: Ctx, id: string, req: BillPaymentDetailsRequest): Promise<BillDto> {
+    return this.db.run(ctx, async (trx) => {
+      const r = await trx
+        .selectFrom('app.bill')
+        .selectAll()
+        .where('workspace_id', '=', ctx.workspaceId)
+        .where('id', '=', id)
+        .forUpdate()
+        .executeTakeFirst();
+      if (!r) throw notFound('Bill');
+      if (BigInt(r.version) !== BigInt(req.version)) throw conflict();
+      if (r.status !== 'paid') throw unprocessable('bill.not_paid', 'This bill is not paid');
+      if (req.fileIds !== undefined) await changePaymentFiles(trx, ctx, r.payment_file_ids, req.fileIds);
+      const row = await trx
+        .updateTable('app.bill')
+        .set(detailsOf(req))
+        .where('workspace_id', '=', ctx.workspaceId)
+        .where('id', '=', id)
+        .returningAll()
+        .executeTakeFirstOrThrow();
+      return this.dto(trx, ctx, row, todayOf(await businessEntity(trx, ctx, r.entity_id)));
+    });
   }
 
   async payIn(
     trx: Trx,
     ctx: Ctx,
     id: string,
-    req: RecordPaymentRequest,
+    req: RecordPaymentRequest | PayBillRequest,
     source: 'auto' | 'manual',
   ): Promise<BillDto> {
     const r = await trx
@@ -240,6 +292,9 @@ export class BillsService {
     if (!r) throw notFound('Bill');
     if (r.status !== 'open') throw unprocessable('bill.not_open', `This bill is ${r.status}`);
     const e = await businessEntity(trx, ctx, r.entity_id);
+    const details = req as Partial<BillPaymentDetailsRequest>;
+    if (details.fileIds !== undefined)
+      await changePaymentFiles(trx, ctx, r.payment_file_ids, details.fileIds);
     const amount = BigInt(r.amount_minor);
     const splits = [{ accountId: r.expense_account_id, amount: String(-amount), memberId: null }];
     let transactionId: string;
@@ -287,6 +342,7 @@ export class BillsService {
         transaction_id: transactionId,
         payment_source: source,
         payment_spec: paymentSpec ? JSON.stringify(paymentSpec) : null,
+        ...detailsOf(details),
       })
       .where('workspace_id', '=', ctx.workspaceId)
       .where('id', '=', id)
@@ -300,9 +356,20 @@ export class BillsService {
       const r = await this.row(trx, ctx, id);
       if (r.status !== 'paid' || !r.transaction_id)
         throw unprocessable('bill.not_paid', 'This bill is not paid');
+      // ADR-0060 §3: its details go with the payment, and its receipt files to the Trash.
+      if (r.payment_file_ids.length) await changePaymentFiles(trx, ctx, r.payment_file_ids, []);
       const row = await trx
         .updateTable('app.bill')
-        .set({ status: 'open', transaction_id: null, payment_source: null, payment_spec: null })
+        .set({
+          status: 'open',
+          transaction_id: null,
+          payment_source: null,
+          payment_spec: null,
+          payment_method: null,
+          payment_reference: null,
+          payment_note: null,
+          payment_file_ids: [],
+        })
         .where('workspace_id', '=', ctx.workspaceId)
         .where('id', '=', id)
         .returningAll()
@@ -334,4 +401,14 @@ export class BillsService {
       partyName: r.name,
     }));
   }
+}
+
+/** The payment details a request gives (ADR-0060): an omitted field stays; null or empty text clears it. */
+function detailsOf(req: Partial<BillPaymentDetailsRequest>) {
+  return {
+    ...(req.method !== undefined ? { payment_method: req.method } : {}),
+    ...(req.reference !== undefined ? { payment_reference: req.reference || null } : {}),
+    ...(req.note !== undefined ? { payment_note: req.note || null } : {}),
+    ...(req.fileIds !== undefined ? { payment_file_ids: req.fileIds } : {}),
+  };
 }
