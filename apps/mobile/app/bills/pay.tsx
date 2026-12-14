@@ -131,6 +131,10 @@ export default function BillPayment() {
                 ]);
               }
               setAdding(false);
+            } catch (err) {
+              // Shown on the form: the receipts already on it stay.
+              setError((err as Error).message);
+              setAdding(false);
             } finally {
               setBusy(false);
             }
