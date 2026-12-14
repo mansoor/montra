@@ -1,7 +1,9 @@
 /**
  * Bills on the phone (ADR-0048 §4): the bills from the budget's providers, due ones first, each with its amount and
  * due date, overdue ones marked, and paid ones once their payment came in. "Scan a bill" adds one. A bill of two or
- * more pages has its pages, to move up or down or remove (ADR-0059 §4), as the receipt screen does.
+ * more pages has its pages, to move up or down or remove (ADR-0059 §4), as the receipt screen does. A bill due has
+ * "Mark paid", and a paid one shows the day it was paid and its confirmation number, with "Payment details"
+ * (ADR-0060 §6).
  */
 import { Fragment, useCallback, useState } from 'react';
 import { Alert, View } from 'react-native';
@@ -117,12 +119,15 @@ export default function Bills() {
         testID="bill-row"
         title={b.billerName}
         subtitle={[
-          t('mobile.bills.due_on', { date: fmtDate(b.dueDate) }),
+          b.status === 'paid' && b.payment
+            ? t('mobile.bills.paid_on_date', { date: fmtDate(b.payment.paidOn) })
+            : t('mobile.bills.due_on', { date: fmtDate(b.dueDate) }),
           b.status === 'overdue'
             ? t('mobile.bills.overdue')
-            : b.status === 'paid'
+            : b.status === 'paid' && !b.payment
               ? t('mobile.bills.paid')
               : null,
+          b.payment?.reference ? t('mobile.bills.confirmation', { reference: b.payment.reference }) : null,
         ]
           .filter(Boolean)
           .join(' · ')}
@@ -135,6 +140,19 @@ export default function Bills() {
       />
       <VaultBadges fileIds={b.fileIds} states={fileStates} />
       {pages(b)}
+      {can.record && b.status !== 'void' ? (
+        <Button
+          kind="secondary"
+          label={t(
+            b.status === 'paid' ? 'mobile.bills.payment_details_named' : 'mobile.bills.mark_paid_named',
+            {
+              name: b.billerName,
+            },
+          )}
+          onPress={() => router.push({ pathname: '/bills/pay', params: { id: b.id } })}
+          testID={b.status === 'paid' ? 'bill-payment-details' : 'bill-mark-paid'}
+        />
+      ) : null}
     </Fragment>
   );
   return (

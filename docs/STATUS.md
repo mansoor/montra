@@ -3639,6 +3639,14 @@ Phase 11 leftovers:
   the vault as a PDF of their own (`household_bill_payment`, `bill_payment` in `app.vault_file_record`). Web and phone
   screens are next.
   - Tests: api `billers.test.ts` ("how a bill was paid").
+- **How a bill was paid: phone** (ADR-0060 §6; FLOW-08 partial; owner, 2026-12-14). The bills screen has "Mark paid" on
+  a bill due and "Payment details" on a paid one, for those who record; a paid bill shows "Paid <date>" and its
+  confirmation number. Both open `bills/pay`: date paid (today by default), amount (the bill's), how it was paid
+  (chips), confirmation or authorization number, note and payment receipts (scanned, a photo, or a photo or PDF from
+  Files, uploaded as a bill's pages are; each can be removed). It says no transaction is added. A bill marked paid by
+  hand has "Mark unpaid", after a confirmation; one Montra matched to its payment doesn't. Choosing the account it was
+  paid from and linking a payment by hand are web only, as are viewing a receipt's file.
+  - Tests: mobile `screens-test/bills.test.tsx` ("how a bill was paid").
 
 ---
 
