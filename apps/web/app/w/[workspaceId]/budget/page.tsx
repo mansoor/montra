@@ -126,7 +126,8 @@ export default async function BudgetPage({
     Promise.all([
       api.getBudgetPeriod(workspaceId, budget.id, sp.start ?? 'current'),
       tab === 'income' ? api.listExpectedIncome(workspaceId, entityId) : Promise.resolve([]),
-      tab === 'income' ? api.listAccounts(workspaceId) : Promise.resolve([]),
+      // Income is paid into them; a bill marked paid says which one it was paid from (ADR-0060).
+      tab === 'income' || tab === 'bills' ? api.listAccounts(workspaceId) : Promise.resolve([]),
       // ADR-0048 §4: providers show under their category on the plan, and are managed on Bills.
       tab === 'plan' || tab === 'bills' ? api.listBillers(workspaceId, entityId) : Promise.resolve([]),
       tab === 'bills' ? api.listHouseholdBills(workspaceId, { entityId }) : Promise.resolve([]),
@@ -183,7 +184,9 @@ export default async function BudgetPage({
           billers={member ? billers.filter((b) => b.memberId === member.id || b.memberId === null) : billers}
           members={people}
           bills={bills}
-          accounts={accounts.filter((a) => !a.archived).map((a) => ({ id: a.id, name: a.name }))}
+          accounts={accounts
+            .filter((a) => a.entityId === entityId && !a.archived)
+            .map((a) => ({ id: a.id, name: a.name }))}
           today={todayIn(workspace.timeZone)}
           addBill={
             canAddBills
