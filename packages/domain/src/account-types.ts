@@ -165,6 +165,13 @@ export const accountProfile = (kind: string): AccountProfile => ACCOUNT_PROFILES
 export const canSpendFrom = (account: { kind: string; archived?: boolean }): boolean =>
   !account.archived && accountProfile(account.kind).spending;
 
+/** What bills are paid from (owner, 2026-12-15): not cash, a line of credit, an investment, property or a loan. */
+const BILL_ACCOUNT_KINDS: readonly string[] = ['checking', 'savings', 'credit_card'] satisfies AccountKind[];
+
+/** Whether a bill's "Paid from" offers this account (ADR-0060). Narrower than `canSpendFrom`. */
+export const canPayBillFrom = (account: { kind: string; archived?: boolean }): boolean =>
+  !account.archived && BILL_ACCOUNT_KINDS.includes(account.kind);
+
 /**
  * The account a receipt was most likely paid from: the card or account whose last four digits the receipt shows, else
  * the most recently used, else the first. Null when there's none.

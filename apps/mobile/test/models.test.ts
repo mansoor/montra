@@ -9,6 +9,7 @@ import {
   pressKey,
   previousStep,
   recentAccountIds,
+  recentFirst,
 } from '../src/features/quick-add';
 import { effectiveOutcome, reviewQueue, suggestedProperty, swipeOutcome } from '../src/features/review';
 import { monthSummary } from '../src/features/home';
@@ -133,6 +134,11 @@ describe('quick add: back and cancel', () => {
     expect(recentAccountIds(h('card', 'chk', 'sav'), all, 'cash')).toEqual(['card', 'chk', 'cash']);
     expect(recentAccountIds(h(), all, '')).toEqual(['chk', 'card', 'sav']);
     expect(recentAccountIds(h('chk'), ['chk'], 'chk')).toEqual(['chk']);
+  });
+
+  it('puts the most recently used choices first, each once, then the rest', () => {
+    expect(recentFirst(['c', null, 'a', 'c'], ['a', 'b', 'c'])).toEqual(['c', 'a', 'b']);
+    expect(recentFirst([], ['a', 'b'])).toEqual(['a', 'b']);
   });
 
   it('offers a receipt photo after saving spending, not income (TXN-08)', () => {

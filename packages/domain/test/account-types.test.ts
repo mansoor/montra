@@ -10,6 +10,7 @@ import {
   bpsToPercent,
   bpsToPpm,
   calendarDate,
+  canPayBillFrom,
   canSpendFrom,
   kindsWhere,
   receiptAccountId,
@@ -79,6 +80,20 @@ describe('canSpendFrom', () => {
   it('never offers an archived account', () => {
     expect(canSpendFrom({ kind: 'checking', archived: true })).toBe(false);
     expect(canSpendFrom({ kind: 'checking', archived: false })).toBe(true);
+  });
+});
+
+describe('canPayBillFrom', () => {
+  it('offers checking, savings and credit cards only', () => {
+    expect(ACCOUNT_KINDS.filter((kind) => canPayBillFrom({ kind }))).toEqual([
+      'checking',
+      'savings',
+      'credit_card',
+    ]);
+  });
+
+  it('never offers an archived account', () => {
+    expect(canPayBillFrom({ kind: 'checking', archived: true })).toBe(false);
   });
 });
 

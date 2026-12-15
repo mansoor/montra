@@ -1,25 +1,29 @@
 /**
  * How a bill was paid (ADR-0060 §6, FLOW-08): "Mark paid" on a bill due, "Payment details" on a paid one. The day it
  * was paid, the amount, how, the confirmation or authorization number, a note and the payment's receipts (a photo
- * from the camera, or a photo or PDF from Files). Marking it paid makes no transaction: the bank's payment is linked
- * to the bill when it comes in. The account it was paid from is one of the bill's books' accounts. A bill marked paid by
+ * from the camera, or a photo or PDF from Files). How, and the account, are each one line, the most recently used
+ * first, with "More" for the rest. Marking it paid makes no transaction: the bank's payment is linked
+ * to the bill when it comes in. The account is one of the books' checking, savings or card accounts. A bill marked paid by
  * hand can be made unpaid again. Linking a payment by hand is on the web.
  */
 import { useEffect, useState } from 'react';
 import { Alert, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { money, parseMoney, toDecimalString, type CurrencyCode } from '@montra/domain';
+import { canPayBillFrom, money, parseMoney, toDecimalString, type CurrencyCode } from '@montra/domain';
 import {
   BILL_PAYMENT_METHODS,
   type AccountDto,
+  type BillPaymentDto,
   type BillPaymentMethod,
   type HouseholdBillDto,
   type ReceiptFileDto,
 } from '@montra/schemas';
 import { todayLocal } from '../../src/features/home';
+import { recentFirst } from '../../src/features/quick-add';
 import { anyDuplicate, DUPLICATE_QUESTION } from '../../src/features/vault';
 import { fmtDate, fmtMoney, t } from '../../src/i18n';
 import { removePage } from '../../src/receipts/files';
+import { useLocal } from '../../src/sync/SyncProvider';
 import { useAbilities, useSession } from '../../src/session/SessionProvider';
 import { DocumentCapture } from '../../src/ui/DocumentCapture';
 import { NotAllowed } from '../../src/ui/NotAllowed';
@@ -28,7 +32,7 @@ import {
   Body,
   Button,
   Card,
-  Chips,
+  ChipLine,
   Field,
   Screen,
   Small,
@@ -67,8 +71,11 @@ export default function BillPayment() {
   const [amount, setAmount] = useState('');
   const [method, setMethod] = useState<BillPaymentMethod | null>(null);
   const [accountId, setAccountId] = useState<string | null>(null);
-  /** The bill's books' open accounts; none until they load, and then the choice is left out. */
+  /** The books' accounts bills are paid from; none until they load, and the choice is left out till then. */
   const [accounts, setAccounts] = useState<AccountDto[]>([]);
+  /** The payments recorded before, newest first: what was used last is offered first. */
+  const [past, setPast] = useState<BillPaymentDto[]>([]);
+  const history = useLocal((s) => s.listTransactions({ limit: 200 })) ?? [];
   const [reference, setReference] = useState('');
   const [note, setNote] = useState('');
   const [receipts, setReceipts] = useState<Receipt[]>([]);
@@ -78,16 +85,29 @@ export default function BillPayment() {
 
   useEffect(() => {
     if (!ws || !id) return;
-    api.householdBill(ws, id).then(
-      (b) => {
+    Promise.all([
+      api.householdBill(ws, id),
+      // Only for the order of the choices, so the form opens without them too.
+      api.householdBills(ws).catch((): HouseholdBillDto[] => []),
+    ]).then(
+      ([b, bills]) => {
         setBill(b);
+        setPast(
+          bills
+            .flatMap((x) => (x.payment ? [x.payment] : []))
+            .sort((x, y) => y.paidOn.localeCompare(x.paidOn)),
+        );
         const p = b.payment;
         setPaidOn(p?.paidOn ?? todayLocal());
         setAmount(toDecimalString(money(p?.amount ?? b.amount, b.currency)));
         setMethod(p?.method ?? null);
         setAccountId(p?.accountId ?? null);
         api.accountList(ws).then(
-          (list) => setAccounts(list.filter((a) => a.entityId === b.entityId && !a.archived)),
+          (list) =>
+            setAccounts(
+              // One recorded already stays offered, whatever its type.
+              list.filter((a) => a.entityId === b.entityId && (canPayBillFrom(a) || a.id === p?.accountId)),
+            ),
           () => setAccounts([]),
         );
         setReference(p?.reference ?? '');
@@ -160,6 +180,16 @@ export default function BillPayment() {
       </Screen>
     );
 
+  const methods = recentFirst(
+    past.map((p) => p.method),
+    BILL_PAYMENT_METHODS,
+  );
+  // The accounts bills were paid from, then those used by the phone's transactions, then the rest.
+  const accountIds = recentFirst(
+    [...past.map((p) => p.accountId), ...history.map((h) => h.accountId)],
+    accounts.map((a) => a.id),
+  );
+  const accountName = new Map(accounts.map((a) => [a.id, a.name]));
   const minor = toMinor(amount, bill.currency);
   const dateOk = /^\d{4}-\d{2}-\d{2}$/.test(paidOn.trim());
   const paid = bill.status === 'paid';
@@ -239,22 +269,19 @@ export default function BillPayment() {
         testID="bill-paid-amount"
       />
       <Small>{t('mobile.bills.method')}</Small>
-      <Chips<BillPaymentMethod | ''>
+      <ChipLine<BillPaymentMethod>
         label={t('mobile.bills.method')}
-        options={BILL_PAYMENT_METHODS.map((m) => ({ value: m, label: t(`mobile.bills.method_${m}`) }))}
+        options={methods.map((m) => ({ value: m, label: t(`mobile.bills.method_${m}`) }))}
         value={method ?? ''}
-        onChange={(m) => setMethod(m === '' || m === method ? null : m)}
+        onChange={(m) => setMethod(m || null)}
         testID="bill-method"
       />
       {accounts.length > 0 ? (
         <>
           <Small>{t('mobile.bills.paid_from')}</Small>
-          <Chips<string>
+          <ChipLine<string>
             label={t('mobile.bills.paid_from')}
-            options={[
-              { value: '', label: t('mobile.bills.paid_from_none') },
-              ...accounts.map((a) => ({ value: a.id, label: a.name })),
-            ]}
+            options={accountIds.map((a) => ({ value: a, label: accountName.get(a) ?? '' }))}
             value={accountId ?? ''}
             onChange={(v) => setAccountId(v || null)}
             testID="bill-paid-from"

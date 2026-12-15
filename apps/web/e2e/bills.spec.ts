@@ -210,6 +210,10 @@ test('a bill is marked paid by hand with its confirmation number and receipt, th
     data: { billerId: (await biller.json()).id, amount: '4500', dueDate: inDays(5) },
   });
   expect(filed.status()).toBe(201);
+  const plan = await page.request.post(`${ws}/accounts`, {
+    data: { name: 'Work 401(k)', kind: 'investment' },
+  });
+  expect(plan.status()).toBe(201);
   await page.reload();
 
   // ADR-0060: Mark paid opens the form, with today's date and the bill's amount.
@@ -219,7 +223,8 @@ test('a bill is marked paid by hand with its confirmation number and receipt, th
   const form = page.getByRole('form', { name: 'How the Lakeside Water bill was paid' });
   await expect(form.getByLabel('Amount paid (USD)')).toHaveValue('45.00');
   await expect(form.getByText("Marking it paid doesn't add a transaction")).toBeVisible();
-  // The budget's books' accounts are offered ("Paid from").
+  // Of the budget's books' accounts, those bills are paid from are offered: not the 401(k).
+  await expect(form.getByLabel('Paid from').locator('option')).toHaveText(['Not said', 'Joint checking']);
   await form.getByLabel('Paid from').selectOption({ label: 'Joint checking' });
   await form.getByLabel('How it was paid').selectOption({ label: 'Online' });
   await form.getByLabel('Confirmation or authorization number').fill('AUTH-77812');
