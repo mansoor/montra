@@ -20,6 +20,7 @@ import type {
   AppVersionsDto,
   AppVersionsStatusDto,
   PasswordPolicyDto,
+  SavePasswordPolicyRequest,
   CreateNoticeRequest,
   FeatureFlagDto,
   ImportFailureRowDto,
@@ -288,11 +289,14 @@ export class AdminService {
     return this.db.run((trx) => readPasswordPolicy(trx));
   }
 
-  async savePasswordPolicy(staffId: string, req: PasswordPolicyDto): Promise<void> {
+  async savePasswordPolicy(staffId: string, req: SavePasswordPolicyRequest): Promise<void> {
     await this.db.run(async (trx) => {
       for (const [key, value] of [
         [POLICY_KEYS.minLength, String(req.minLength)],
         [POLICY_KEYS.minScore, String(req.minScore)],
+        ...(req.clearMinutes === undefined
+          ? []
+          : ([[POLICY_KEYS.clearMinutes, String(req.clearMinutes)]] as const)),
       ] as const) {
         await trx
           .insertInto('app.system_setting')

@@ -11,6 +11,8 @@ import { parsePhone } from '../src/features/texts';
 import { t } from '../src/i18n';
 import { useSession } from '../src/session/SessionProvider';
 import { Banner, Body, Button, Card, Field, Screen, SectionLabel, Small } from '../src/ui/components';
+import { PasswordField } from '../src/ui/PasswordField';
+import { usePasswordPolicy } from '../src/ui/PasswordMeter';
 
 type Step =
   { kind: 'edit' } | { kind: 'code'; sentTo: string } | { kind: 'reauth'; then: () => Promise<void> };
@@ -18,6 +20,7 @@ type Step =
 export default function MobileNumber() {
   const s = useSession();
   const { api, kratos } = s;
+  const policy = usePasswordPolicy(api);
   const email = s.state.status === 'signed_in' ? s.state.me.email : '';
   const [status, setStatus] = useState<PhoneStatusDto | null>(null);
   const [step, setStep] = useState<Step>({ kind: 'edit' });
@@ -163,11 +166,11 @@ export default function MobileNumber() {
         <Card>
           <SectionLabel>{t('mobile.auth.confirm_password')}</SectionLabel>
           <Body>{t('mobile.auth.reauth_body')}</Body>
-          <Field
+          <PasswordField
             label={t('mobile.signin.password')}
             value={password}
             onChangeText={setPassword}
-            secureTextEntry
+            clearMinutes={policy.clearMinutes}
             textContentType="password"
             autoComplete="password"
             testID="mobile-number-password"
@@ -195,7 +198,10 @@ export default function MobileNumber() {
           <Button
             kind="secondary"
             label={t('mobile.common.cancel')}
-            onPress={() => setStep({ kind: 'edit' })}
+            onPress={() => {
+              setPassword('');
+              setStep({ kind: 'edit' });
+            }}
           />
         </Card>
       )}

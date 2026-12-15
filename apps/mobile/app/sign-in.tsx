@@ -1,11 +1,13 @@
 /** Sign-in (AUTH-01/02): email + password through Kratos (TOTP when required), or dev sign-in. */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform } from 'react-native';
 import { useRouter } from 'expo-router';
 import { config } from '../src/config';
 import { t } from '../src/i18n';
 import { useSession } from '../src/session/SessionProvider';
 import { Banner, Body, Button, Field, Row, Screen, Small, Title } from '../src/ui/components';
+import { PasswordField } from '../src/ui/PasswordField';
+import { usePasswordPolicy } from '../src/ui/PasswordMeter';
 
 export default function SignIn() {
   const s = useSession();
@@ -24,6 +26,12 @@ export default function SignIn() {
     }
   };
   const st = s.state;
+  const policy = usePasswordPolicy(s.api);
+  // Once it has been accepted the password isn't needed; after a refusal it stays, to be looked at and put right.
+  const past = st.status !== 'signed_out' && st.status !== 'loading';
+  useEffect(() => {
+    if (past) setPassword('');
+  }, [past]);
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -94,11 +102,12 @@ export default function SignIn() {
               testID="email"
             />
             {config.authMode === 'kratos' ? (
-              <Field
+              <PasswordField
                 label={t('mobile.signin.password')}
                 value={password}
                 onChangeText={setPassword}
-                secureTextEntry
+                clearMinutes={policy.clearMinutes}
+                activity={email}
                 textContentType="password"
                 autoComplete="password"
                 testID="password"

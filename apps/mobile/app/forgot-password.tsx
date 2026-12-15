@@ -8,6 +8,7 @@ import { useRouter } from 'expo-router';
 import { t } from '../src/i18n';
 import { useSession } from '../src/session/SessionProvider';
 import { Banner, Body, Button, Field, Screen, Small, Title } from '../src/ui/components';
+import { PasswordField } from '../src/ui/PasswordField';
 import { PasswordMeter, usePasswordCheck, usePasswordPolicy } from '../src/ui/PasswordMeter';
 
 type Step =
@@ -148,11 +149,11 @@ export default function ForgotPassword() {
         ) : (
           <>
             <Body>{t('mobile.auth.new_password_body')}</Body>
-            <Field
+            <PasswordField
               label={t('mobile.auth.new_password')}
               value={password}
               onChangeText={setPassword}
-              secureTextEntry
+              clearMinutes={policy.clearMinutes}
               textContentType="newPassword"
               autoComplete="new-password"
               testID="forgot-password-new"

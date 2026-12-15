@@ -1,6 +1,8 @@
 import { Fragment, type ReactNode } from 'react';
 import { submitSlot, type Message, type RenderItem, type RenderModel } from '@/lib/kratos-ui';
 import type { PasswordPolicy } from '@montra/password';
+import { PasswordInput, type PasswordClear } from '@/components/ui/password-input';
+import { staticT as t } from '@/lib/i18n-static';
 import { PasswordField, type PasswordFieldLabels } from './password-field';
 import { TriggerButton } from './trigger-button';
 
@@ -29,13 +31,24 @@ export function FlowMessages({ messages }: { messages: Message[] }) {
   );
 }
 
-function Item({ item, index, newPassword }: { item: RenderItem; index: number; newPassword?: NewPassword }) {
+function Item({
+  item,
+  index,
+  newPassword,
+  clear,
+}: {
+  item: RenderItem;
+  index: number;
+  newPassword?: NewPassword;
+  clear: PasswordClear;
+}) {
   switch (item.kind) {
     case 'hidden':
       return <input type="hidden" name={item.name} value={item.value} />;
     case 'input': {
       const id = `k-${index}-${item.name.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
       const errorId = item.messages.length ? `${id}-msg` : undefined;
+      const eye = { show: t('auth.password_show'), hide: t('auth.password_hide') };
       if (newPassword && item.type === 'password' && item.name === 'password') {
         return (
           <div>
@@ -46,6 +59,8 @@ function Item({ item, index, newPassword }: { item: RenderItem; index: number; n
               autoComplete={item.autoComplete}
               required={item.required}
               describedBy={errorId}
+              eye={eye}
+              clear={clear}
               {...newPassword}
             />
             {errorId && (
@@ -56,23 +71,26 @@ function Item({ item, index, newPassword }: { item: RenderItem; index: number; n
           </div>
         );
       }
+      const props = {
+        id,
+        name: item.name,
+        defaultValue: item.value,
+        required: item.required,
+        disabled: item.disabled,
+        autoComplete: item.autoComplete,
+        'aria-invalid': item.messages.some((m) => m.tone === 'error') ? ('true' as const) : undefined,
+        'aria-describedby': errorId,
+      };
       return (
         <div>
           <label htmlFor={id} className="field-label">
             {item.label}
           </label>
-          <input
-            id={id}
-            name={item.name}
-            type={item.type}
-            defaultValue={item.value}
-            required={item.required}
-            disabled={item.disabled}
-            autoComplete={item.autoComplete}
-            className="input"
-            aria-invalid={item.messages.some((m) => m.tone === 'error') ? 'true' : undefined}
-            aria-describedby={errorId}
-          />
+          {item.type === 'password' ? (
+            <PasswordInput {...props} labels={eye} clear={clear} />
+          ) : (
+            <input {...props} type={item.type} className="input" />
+          )}
           {errorId && (
             <div id={errorId} className="mt-1">
               <FlowMessages messages={item.messages} />
@@ -174,13 +192,17 @@ export function FlowForm({
   label,
   newPassword,
   beforeSubmit,
+  clearMinutes,
 }: {
   model: RenderModel;
   label: string;
   newPassword?: NewPassword;
   /** Shown inside the form, just before its password or profile submit button (the CAPTCHA widget, ADR-0056). */
   beforeSubmit?: ReactNode;
+  /** How long a typed password stays without use (ADR-0061). */
+  clearMinutes: number;
 }) {
+  const clear = { minutes: clearMinutes, message: t('auth.password_cleared', { minutes: clearMinutes }) };
   if (!model.action) {
     // A finished flow has nothing to submit: its action is the next page, with method GET, offered as a link too.
     const links = model.items.filter((item) => item.kind === 'link');
@@ -189,7 +211,7 @@ export function FlowForm({
         <div className="space-y-4">
           <FlowMessages messages={model.messages} />
           {links.map((item, i) => (
-            <Item key={item.href} item={item} index={i} />
+            <Item key={item.href} item={item} index={i} clear={clear} />
           ))}
         </div>
       );
@@ -205,7 +227,7 @@ export function FlowForm({
       {model.items.map((item, i) => (
         <Fragment key={`${item.kind}-${'name' in item ? item.name : ''}-${i}`}>
           {i === slot && beforeSubmit}
-          <Item item={item} index={i} newPassword={newPassword} />
+          <Item item={item} index={i} newPassword={newPassword} clear={clear} />
         </Fragment>
       ))}
       {beforeSubmit && slot === model.items.length && beforeSubmit}

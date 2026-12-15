@@ -198,7 +198,7 @@
   ],
   "AUTH-02": [
     "done",
-    "Kratos: 12+ chars, HIBP, Argon2id. Admin-set minimum length and zxcvbn strength score enforced by the auth gateway, with a meter on web sign-up and security settings (ADR-0043)"
+    "Kratos: 12+ chars, HIBP, Argon2id. Admin-set minimum length and zxcvbn strength score enforced by the auth gateway, with a meter on web sign-up and security settings (ADR-0043). An eye to see a typed password, and clearing one left alone, on web and phone (ADR-0061)"
   ],
   "AUTH-03": [
     "done",

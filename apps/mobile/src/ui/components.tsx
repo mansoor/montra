@@ -215,6 +215,7 @@ export function Field({
   label,
   icon,
   hideLabel,
+  right,
   ...props
 }: TextInputProps & {
   label: string;
@@ -222,6 +223,8 @@ export function Field({
   icon?: IconName;
   /** For a box whose purpose is plain from its icon: the label becomes the placeholder (still read out). */
   hideLabel?: boolean;
+  /** A control at the end of the box, such as a password's eye. */
+  right?: ReactNode;
 }) {
   const th = useTheme();
   const [focused, setFocused] = useState(false);
@@ -265,6 +268,7 @@ export function Field({
             props.style,
           ]}
         />
+        {right}
       </View>
     </View>
   );

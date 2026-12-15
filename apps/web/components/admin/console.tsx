@@ -695,6 +695,7 @@ export function PasswordPolicyPanel({
   const { run, busy, message, t } = useAction();
   const [minLength, setMinLength] = useState(String(policy.minLength));
   const [minScore, setMinScore] = useState(policy.minScore);
+  const [clearMinutes, setClearMinutes] = useState(String(policy.clearMinutes));
   return (
     <section className="space-y-3" aria-label={t('admin.tab.security')}>
       <form
@@ -703,7 +704,12 @@ export function PasswordPolicyPanel({
         onSubmit={(e) => {
           e.preventDefault();
           void run(
-            () => browserApi.adminSavePasswordPolicy({ minLength: Number(minLength), minScore }),
+            () =>
+              browserApi.adminSavePasswordPolicy({
+                minLength: Number(minLength),
+                minScore,
+                clearMinutes: Number(clearMinutes),
+              }),
             t('admin.saved'),
           );
         }}
@@ -738,12 +744,26 @@ export function PasswordPolicyPanel({
               ))}
             </select>
           </label>
+          <label>
+            <span className="field-label">{t('admin.password_clear_minutes')}</span>
+            <input
+              className="input w-24"
+              type="number"
+              required
+              min={1}
+              max={30}
+              disabled={!canChange}
+              value={clearMinutes}
+              onChange={(e) => setClearMinutes(e.target.value)}
+            />
+          </label>
           {canChange && (
             <button type="submit" className="btn-secondary" disabled={busy}>
               {t('admin.save')}
             </button>
           )}
         </div>
+        <p className="text-sm text-muted">{t('admin.password_clear_hint')}</p>
       </form>
       <StatusLine message={message} />
     </section>

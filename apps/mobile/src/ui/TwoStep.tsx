@@ -8,6 +8,8 @@ import type { TwoStepStatus } from '../auth/kratos';
 import { t } from '../i18n';
 import { useSession } from '../session/SessionProvider';
 import { Banner, Body, Button, Card, Field, SectionLabel, Small } from './components';
+import { PasswordField } from './PasswordField';
+import { usePasswordPolicy } from './PasswordMeter';
 import { useTheme } from './theme';
 
 type Panel =
@@ -19,6 +21,7 @@ type Panel =
 export function TwoStep({ onDone, required }: { onDone?: () => void; required?: boolean }) {
   const s = useSession();
   const th = useTheme();
+  const policy = usePasswordPolicy(s.api);
   const [status, setStatus] = useState<TwoStepStatus | null>(null);
   const [panel, setPanel] = useState<Panel>({ kind: 'overview' });
   const [code, setCode] = useState('');
@@ -215,11 +218,11 @@ export function TwoStep({ onDone, required }: { onDone?: () => void; required?: 
         <Card>
           <SectionLabel>{t('mobile.auth.confirm_password')}</SectionLabel>
           <Body>{t('mobile.auth.reauth_body')}</Body>
-          <Field
+          <PasswordField
             label={t('mobile.signin.password')}
             value={password}
             onChangeText={setPassword}
-            secureTextEntry
+            clearMinutes={policy.clearMinutes}
             textContentType="password"
             autoComplete="password"
             testID="reauth-password"
@@ -243,7 +246,10 @@ export function TwoStep({ onDone, required }: { onDone?: () => void; required?: 
           <Button
             kind="secondary"
             label={t('mobile.common.cancel')}
-            onPress={() => setPanel({ kind: 'overview' })}
+            onPress={() => {
+              setPassword('');
+              setPanel({ kind: 'overview' });
+            }}
           />
         </Card>
       )}

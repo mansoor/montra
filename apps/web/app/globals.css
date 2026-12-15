@@ -181,6 +181,11 @@ h3 {
   .input {
     @apply min-h-9 w-full rounded-[var(--radius-m)] border border-[var(--border-input)] bg-surface px-3 py-1.5 text-sm text-ink placeholder:text-muted;
   }
+  /* Our own eye shows the password; Edge would add a second one. */
+  .password-input::-ms-reveal,
+  .password-input::-ms-clear {
+    display: none;
+  }
   .input[aria-invalid='true'] {
     @apply border-bad ring-1 ring-bad;
   }
