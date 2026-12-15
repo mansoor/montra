@@ -219,6 +219,8 @@ test('a bill is marked paid by hand with its confirmation number and receipt, th
   const form = page.getByRole('form', { name: 'How the Lakeside Water bill was paid' });
   await expect(form.getByLabel('Amount paid (USD)')).toHaveValue('45.00');
   await expect(form.getByText("Marking it paid doesn't add a transaction")).toBeVisible();
+  // The budget's books' accounts are offered ("Paid from").
+  await form.getByLabel('Paid from').selectOption({ label: 'Joint checking' });
   await form.getByLabel('How it was paid').selectOption({ label: 'Online' });
   await form.getByLabel('Confirmation or authorization number').fill('AUTH-77812');
   const file = join(mkdtempSync(join(tmpdir(), 'montra-paid-')), 'confirmation.png');
@@ -239,6 +241,7 @@ test('a bill is marked paid by hand with its confirmation number and receipt, th
     .getByRole('button', { name: 'Payment details for the Lakeside Water bill' })
     .click();
   await expect(form.getByRole('link', { name: 'Receipt 1' })).toBeVisible();
+  await expect(form.getByLabel('Paid from').locator('option:checked')).toHaveText('Joint checking');
   await form.getByRole('button', { name: 'Mark unpaid' }).click();
   const confirm = page.getByRole('alertdialog', { name: 'Mark this bill unpaid?' });
   await confirm.getByRole('button', { name: 'Mark unpaid' }).click();
