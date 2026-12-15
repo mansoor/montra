@@ -35,7 +35,7 @@ export function BillersManager({
   /** Bills filed for these providers (scanned on the phone, uploaded or typed in on the web). */
   bills?: HouseholdBillDto[];
   /** Accounts a bill may have been paid from (ADR-0060). */
-  accounts?: { id: string; name: string }[];
+  accounts?: { id: string; name: string; kind: string }[];
   /** The workspace's today: a bill marked paid is paid today unless changed. */
   today: string;
   /** "Add a bill", for logins that can write these books; absent otherwise. */

@@ -622,6 +622,120 @@ export function Chips<T extends string>({
   );
 }
 
+const CHIP_HEIGHT = 36;
+
+/**
+ * `Chips` kept to one line (owner, 2026-12-15): as many as fit, in the order given, with "More" at its end when some
+ * don't; "More" shows them all. Choosing from the full list folds it again, with the choice first, so what's chosen is
+ * always in view. Pressing the chosen one clears it (`onChange('')`).
+ */
+export function ChipLine<T extends string>({
+  options,
+  value,
+  onChange,
+  label,
+  disabled,
+  testID,
+}: {
+  options: readonly { value: T; label: string }[];
+  value: T | '';
+  onChange: (v: T | '') => void;
+  label: string;
+  disabled?: boolean;
+  testID?: string;
+}) {
+  const th = useTheme();
+  const [open, setOpen] = useState(false);
+  /** Shown first. Only changes when the list folds, so chips don't move under your finger. */
+  const [lead, setLead] = useState<T | ''>(value);
+  /** How far down each chip landed: past the first line, it's one "More" shows. */
+  const [tops, setTops] = useState<Record<string, number>>({});
+  const [line, setLine] = useState(CHIP_HEIGHT);
+  const ordered = [...options.filter((o) => o.value === lead), ...options.filter((o) => o.value !== lead)];
+  const below = (v: string) => (tops[v] ?? 0) > 0;
+  const fold = (first: T | '') => {
+    setLead(first);
+    setOpen(false);
+  };
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: th.space(2) }}>
+      <View
+        accessibilityRole="radiogroup"
+        accessibilityLabel={label}
+        testID={testID}
+        style={{
+          flex: 1,
+          flexDirection: 'row',
+          flexWrap: 'wrap',
+          alignItems: 'flex-start',
+          alignContent: 'flex-start',
+          gap: th.space(2),
+          ...(open ? {} : { height: line, overflow: 'hidden' }),
+        }}
+      >
+        {ordered.map((o, i) => {
+          const on = o.value === value;
+          const away = !open && below(o.value);
+          return (
+            <Pressable
+              key={o.value}
+              accessibilityRole="radio"
+              accessibilityLabel={o.label}
+              accessibilityState={{ checked: on, disabled: Boolean(disabled) }}
+              accessibilityElementsHidden={away}
+              importantForAccessibility={away ? 'no-hide-descendants' : 'auto'}
+              disabled={disabled || away}
+              testID={testID ? `${testID}-${o.value}` : undefined}
+              onLayout={(e) => {
+                const { y, height } = e.nativeEvent.layout;
+                setTops((was) => (was[o.value] === y ? was : { ...was, [o.value]: y }));
+                // Larger text makes a taller line.
+                if (i === 0) setLine(Math.max(CHIP_HEIGHT, height));
+              }}
+              onPress={() => {
+                haptic.select();
+                onChange(on ? '' : o.value);
+                if (open) fold(o.value);
+              }}
+              style={{
+                justifyContent: 'center',
+                minHeight: CHIP_HEIGHT,
+                maxWidth: '100%',
+                paddingHorizontal: 12,
+                borderRadius: 18,
+                backgroundColor: on ? th.primary : th.surfaceAlt,
+                opacity: disabled ? 0.45 : 1,
+              }}
+            >
+              <Text
+                numberOfLines={1}
+                style={{ color: on ? th.onPrimary : th.text, fontSize: th.font.small, fontWeight: '600' }}
+              >
+                {o.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      {ordered.some((o) => below(o.value)) ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t(open ? 'mobile.chips.fewer_named' : 'mobile.chips.more_named', { label })}
+          accessibilityState={{ expanded: open }}
+          testID={testID ? `${testID}-more` : undefined}
+          hitSlop={4}
+          onPress={() => (open ? fold(value) : setOpen(true))}
+          style={{ justifyContent: 'center', minHeight: CHIP_HEIGHT, paddingHorizontal: 4 }}
+        >
+          <Text style={{ color: th.primary, fontSize: th.font.small, fontWeight: '600' }}>
+            {t(open ? 'mobile.chips.fewer' : 'mobile.chips.more')}
+          </Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
 export function Monogram({ name }: { name: string }) {
   const th = useTheme();
   const letters = name

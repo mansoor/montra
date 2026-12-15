@@ -186,7 +186,7 @@ export default async function BudgetPage({
           bills={bills}
           accounts={accounts
             .filter((a) => a.entityId === entityId && !a.archived)
-            .map((a) => ({ id: a.id, name: a.name }))}
+            .map((a) => ({ id: a.id, name: a.name, kind: a.kind }))}
           today={todayIn(workspace.timeZone)}
           addBill={
             canAddBills

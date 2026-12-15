@@ -97,6 +97,10 @@ go to the Trash. Its `paidOn` and `amount` are its transaction's, so nothing is 
   bill gets the same fields in "Record payment" and **Payment details** once paid.
 - **Phone:** the bills screen has **Mark paid** on a bill due and **Payment details** on a paid one, with the same
   fields; a receipt is a photo from the camera, or a photo or PDF from Files.
+- **"Paid from"** (owner, 2026-12-15) offers checking, savings and credit card accounts only, on the web (a business's
+  bill too) and the phone: `canPayBillFrom` in `@montra/domain`. An account already recorded, or a linked payment's,
+  stays offered whatever its type. On the phone, how it was paid and the account are one line each, the most recently
+  used first, with "More" for the rest.
 
 ### 7. Requirements
 

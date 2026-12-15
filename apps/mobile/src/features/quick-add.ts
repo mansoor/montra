@@ -38,6 +38,12 @@ export function recentAccountIds(
     : shown;
 }
 
+/** Every choice once, the most recently used first, then the rest in their own order. */
+export function recentFirst<T extends string>(recent: readonly (T | null)[], all: readonly T[]): T[] {
+  const known = new Set(all);
+  return [...new Set([...recent.filter((v): v is T => v !== null && known.has(v)), ...all])];
+}
+
 /** After saving, offer to photograph the receipt (TXN-08): for spending only; income rarely has one. */
 export const offersReceipt = (direction: 'expense' | 'income'): boolean => direction === 'expense';
 
