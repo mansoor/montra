@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import type { AccountDto, BillDto, CategoryDto, PartyDto, PaymentCandidateDto } from '@montra/api-client';
+import { canPayBillFrom } from '@montra/domain';
 import { BILL_CHIP } from '@/lib/business';
 import { browserApi } from '@/lib/browser-api';
 import { photoForUpload } from '@/lib/photo-upload';
@@ -54,7 +55,10 @@ export function BillManager({
   const [file, setFile] = useState<File | null>(null);
   const [paying, setPaying] = useState<string | null>(null);
   const [candidates, setCandidates] = useState<PaymentCandidateDto[]>([]);
-  const [accountId, setAccountId] = useState(defaultAccountId ?? accounts[0]?.id ?? '');
+  const payAccounts = accounts.filter(canPayBillFrom);
+  const [accountId, setAccountId] = useState(
+    (payAccounts.find((a) => a.id === defaultAccountId) ?? payAccounts[0])?.id ?? '',
+  );
   const [payDate, setPayDate] = useState(today);
   /** How it was paid (ADR-0060): on recording the payment, or changed after on a paid bill (`detailsOf`). */
   const [extras, setExtras] = useState<PaymentExtras>(extrasOf(null));
@@ -317,7 +321,7 @@ export function BillManager({
                           value={accountId}
                           onChange={(e) => setAccountId(e.target.value)}
                         >
-                          {accounts.map((a) => (
+                          {payAccounts.map((a) => (
                             <option key={a.id} value={a.id}>
                               {a.name}
                             </option>

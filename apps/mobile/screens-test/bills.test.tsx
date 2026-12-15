@@ -148,6 +148,7 @@ const payment = (over: Partial<NonNullable<HouseholdBillDto['payment']>> = {}) =
 describe('how a bill was paid (ADR-0060)', () => {
   beforeEach(async () => {
     await signedInAs('owner');
+    api.householdBills.mockResolvedValue([]);
   });
 
   it('offers Mark paid on a bill due, and shows a paid bill’s day and confirmation number', async () => {
@@ -203,13 +204,17 @@ describe('how a bill was paid (ADR-0060)', () => {
     await waitFor(() => expect(router.back).toHaveBeenCalled());
   });
 
-  it('records the account it was paid from, among the bill’s books’ open accounts', async () => {
+  it('records the account it was paid from: the books’ checking, savings and cards only', async () => {
     params.current = { id: 'bill-1' };
     api.householdBill.mockResolvedValue(bill());
     api.accountList.mockResolvedValue([
-      { id: 'acc-1', name: 'Joint checking', entityId: bill().entityId, archived: false },
-      { id: 'acc-2', name: 'Old savings', entityId: bill().entityId, archived: true },
-      { id: 'acc-3', name: 'Studio checking', entityId: 'other-books', archived: false },
+      { id: 'acc-1', name: 'Joint checking', kind: 'checking', entityId: bill().entityId, archived: false },
+      { id: 'acc-2', name: 'Old savings', kind: 'savings', entityId: bill().entityId, archived: true },
+      { id: 'acc-3', name: 'Studio checking', kind: 'checking', entityId: 'other-books', archived: false },
+      { id: 'acc-4', name: 'Work 401(k)', kind: 'investment', entityId: bill().entityId, archived: false },
+      { id: 'acc-5', name: 'Car loan', kind: 'loan', entityId: bill().entityId, archived: false },
+      { id: 'acc-6', name: 'Home mortgage', kind: 'mortgage', entityId: bill().entityId, archived: false },
+      { id: 'acc-7', name: 'Visa', kind: 'credit_card', entityId: bill().entityId, archived: false },
     ] as never);
     api.payHouseholdBill.mockResolvedValue(bill({ status: 'paid', payment: payment(), version: 5 }));
     await renderScreen(<BillPayment />);
@@ -217,12 +222,65 @@ describe('how a bill was paid (ADR-0060)', () => {
     await fireEvent.press(await screen.findByLabelText('Joint checking'));
     expect(screen.queryByLabelText('Old savings')).toBeNull();
     expect(screen.queryByLabelText('Studio checking')).toBeNull();
+    expect(screen.getByLabelText('Visa')).toBeOnTheScreen();
+    for (const name of ['Work 401(k)', 'Car loan', 'Home mortgage'])
+      expect(screen.queryByLabelText(name)).toBeNull();
     await fireEvent.press(screen.getByTestId('bill-payment-save'));
     expect(api.payHouseholdBill).toHaveBeenCalledWith(
       'ws-1',
       'bill-1',
       expect.objectContaining({ accountId: 'acc-1' }),
     );
+  });
+
+  it('offers what was used last first, on one line, with More for the rest', async () => {
+    params.current = { id: 'bill-1' };
+    const paid = (id: string, paidOn: string, method: 'check' | 'card', accountId: string) =>
+      bill({
+        id,
+        status: 'paid',
+        payment: payment({ paidOn: paidOn as HouseholdBillDto['dueDate'], method, accountId }),
+      });
+    api.householdBill.mockResolvedValue(bill());
+    api.householdBills.mockResolvedValue([
+      paid('old', '2026-10-01', 'check', 'acc-3'),
+      paid('new', '2026-11-01', 'card', 'acc-2'),
+    ]);
+    api.accountList.mockResolvedValue(
+      ['Checking', 'Savings', 'Visa'].map((name, i) => ({
+        id: `acc-${i + 1}`,
+        name,
+        kind: ['checking', 'savings', 'credit_card'][i],
+        entityId: bill().entityId,
+        archived: false,
+      })) as never,
+    );
+    await renderScreen(<BillPayment />);
+
+    await screen.findByTestId('bill-paid-from');
+    const order = (group: string) =>
+      within(screen.getByTestId(group))
+        .getAllByRole('radio', { includeHiddenElements: true })
+        .map((c) => c.props.accessibilityLabel as string);
+    expect(order('bill-paid-from')).toEqual(['Savings', 'Visa', 'Checking']);
+    expect(order('bill-method').slice(0, 3)).toEqual(
+      (['card', 'check', 'online'] as const).map((m) => t(`mobile.bills.method_${m}`)),
+    );
+
+    // Everything fits: no More. Then Checking lands on a second line: hidden, until More.
+    expect(screen.queryByTestId('bill-paid-from-more')).toBeNull();
+    await fireEvent(screen.getByTestId('bill-paid-from-acc-1'), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 44, width: 90, height: 36 } },
+    });
+    expect(screen.queryByRole('radio', { name: 'Checking' })).toBeNull();
+    await fireEvent.press(screen.getByTestId('bill-paid-from-more'));
+    // Choosing it folds the list again, with the choice first.
+    await fireEvent.press(screen.getByRole('radio', { name: 'Checking' }));
+    expect(order('bill-paid-from')).toEqual(['Checking', 'Savings', 'Visa']);
+    expect(screen.getByText(t('mobile.chips.more'))).toBeOnTheScreen();
+    expect(
+      screen.getByTestId('bill-paid-from-acc-1', { includeHiddenElements: true }).props.accessibilityState,
+    ).toMatchObject({ checked: true });
   });
 
   it('changes a paid bill’s details, keeping or removing its receipts', async () => {

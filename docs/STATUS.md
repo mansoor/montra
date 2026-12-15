@@ -3654,6 +3654,13 @@ Phase 11 leftovers:
   **Mark unpaid** (asks first). A business's bill takes the same details in its payment form, and **Payment details**
   once paid. The bills list has its own status line.
   - Tests: web `lib/bill-payment.test.ts`; e2e `bills.spec.ts` ("marked paid by hand").
+- **Which accounts a bill is paid from** (ADR-0060 §6; owner, 2026-12-15). "Paid from" offers checking, savings and
+  credit cards only (`canPayBillFrom`), for household and business bills on the web and on the phone; an account already
+  recorded, or a linked payment's, stays. On the phone, how it was paid and the account take one line each (`ChipLine`):
+  as many as fit, the most recently used first (past bill payments, then the phone's transactions), and **More** shows
+  the rest. Choosing from the full list folds it with the choice first; pressing the chosen one clears it.
+  - Tests: domain `account-types.test.ts`; mobile `screens-test/bills.test.tsx`, `test/models.test.ts`; e2e
+    `bills.spec.ts`.
 
 ---
 

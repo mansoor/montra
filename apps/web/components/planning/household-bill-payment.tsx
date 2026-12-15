@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import type { HouseholdBillDto, PaymentCandidateDto } from '@montra/api-client';
+import { canPayBillFrom } from '@montra/domain';
 import { browserApi } from '@/lib/browser-api';
 import { parseAmountInput } from '@/lib/money';
 import { amountToInput } from '@/lib/receipts';
@@ -26,8 +27,8 @@ export function HouseholdBillPayment({
 }: {
   workspaceId: string;
   bill: HouseholdBillDto;
-  /** Accounts it may have been paid from. */
-  accounts: { id: string; name: string }[];
+  /** The books' open accounts. "Paid from" offers those bills are paid from; the rest name a payment found. */
+  accounts: { id: string; name: string; kind: string }[];
   today: string;
   /** The bills list's action, so what happened shows there once this closes. */
   action: Pick<ReturnType<typeof useAction>, 'run' | 'busy' | 'setMessage'>;
@@ -43,6 +44,8 @@ export function HouseholdBillPayment({
   const [extras, setExtras] = useState<PaymentExtras>(extrasOf(p));
   const [transactionId, setTransactionId] = useState<string | null>(bill.transactionId);
   const [candidates, setCandidates] = useState<PaymentCandidateDto[] | null>(null);
+  // One saved already, or a linked payment's, stays offered whatever its type.
+  const payAccounts = accounts.filter((a) => canPayBillFrom(a) || a.id === accountId);
   const accountName = new Map(accounts.map((a) => [a.id, a.name]));
 
   function save(e: React.FormEvent) {
@@ -121,7 +124,7 @@ export function HouseholdBillPayment({
           <span className="field-label">{t('bill_payment.account')}</span>
           <select className="input" value={accountId} onChange={(e) => setAccountId(e.target.value)}>
             <option value="">{t('bill_payment.account_none')}</option>
-            {accounts.map((a) => (
+            {payAccounts.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.name}
               </option>
