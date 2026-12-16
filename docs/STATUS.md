@@ -3661,6 +3661,14 @@ Phase 11 leftovers:
   the rest. Choosing from the full list folds it with the choice first; pressing the chosen one clears it.
   - Tests: domain `account-types.test.ts`; mobile `screens-test/bills.test.tsx`, `test/models.test.ts`; e2e
     `bills.spec.ts`.
+- **Seeing and clearing a typed password** (ADR-0061, no migration; owner, 2026-12-15). Every password box on the web and
+  the phone has an eye to show what was typed (`PasswordInput`, `PasswordField`). It hides again when the tab or app is
+  left, and on the web when the form is sent. The account's own password (sign-in, sign-up, reset, security settings)
+  is cleared after 2 minutes without use, with a note saying so; time asleep or in another app counts. The time is
+  `clearMinutes` in the password policy (1–30, admin console → Security). Backup and storage passwords have the eye but
+  aren't cleared, as a blank one means something there. API keys stay hidden.
+  - Tests: web `lib/password-input.test.tsx`, `lib/kratos-ui.test.tsx`; mobile `screens-test/password-field.test.tsx`,
+    `screens-test/sign-in-password.test.tsx`; api `operations.test.ts`; password `password.test.ts`.
 
 ---
 

@@ -8,6 +8,7 @@ import { useRouter } from 'expo-router';
 import { t } from '../src/i18n';
 import { useSession } from '../src/session/SessionProvider';
 import { Banner, Body, Button, Field, Screen, Small, Title } from '../src/ui/components';
+import { PasswordField } from '../src/ui/PasswordField';
 import { PasswordMeter, usePasswordCheck, usePasswordPolicy } from '../src/ui/PasswordMeter';
 
 type Step = { kind: 'form' } | { kind: 'verify'; token: string; flowId: string | null };
@@ -82,11 +83,12 @@ export default function SignUp() {
               autoComplete="family-name"
               testID="sign-up-last"
             />
-            <Field
+            <PasswordField
               label={t('mobile.signin.password')}
               value={password}
               onChangeText={setPassword}
-              secureTextEntry
+              clearMinutes={policy.clearMinutes}
+              activity={`${email} ${first} ${last}`}
               textContentType="newPassword"
               autoComplete="new-password"
               testID="sign-up-password"

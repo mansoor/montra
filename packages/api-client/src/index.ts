@@ -219,6 +219,7 @@ import type {
   AppVersionsDto,
   AppVersionsStatusDto,
   PasswordPolicyDto,
+  SavePasswordPolicyRequest,
   BillingDto,
   BillingLinkDto,
   CheckoutRequest,
@@ -1237,7 +1238,7 @@ export class ApiClient {
   adminPasswordPolicy() {
     return this.request<PasswordPolicyDto>('GET', '/v1/admin/password-policy');
   }
-  adminSavePasswordPolicy(input: PasswordPolicyDto) {
+  adminSavePasswordPolicy(input: SavePasswordPolicyRequest) {
     return this.request<void>('PUT', '/v1/admin/password-policy', input);
   }
   getPlans() {
@@ -3990,6 +3991,7 @@ export type {
   BillingDto,
   FeatureFlagDto,
   PasswordPolicyDto,
+  SavePasswordPolicyRequest,
   StatusDto,
   SupportGrantDto,
   SystemNoticeDto,

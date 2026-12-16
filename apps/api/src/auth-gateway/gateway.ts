@@ -4,7 +4,7 @@ import {
   judgePassword,
   personalWords,
   strengthOf,
-  type PasswordPolicy,
+  type PasswordRules,
   type PasswordProblem,
   type Strength,
 } from '@montra/password';
@@ -92,7 +92,7 @@ export interface GatewayOptions {
   /** A CAPTCHA for browsers after repeated failures (ADR-0056). Absent, none is ever asked for. */
   captcha?: CaptchaOptions;
   /** The admin console's password policy (ADR-0043). Defaults to 12 characters and a score of 3. */
-  policy?: () => Promise<PasswordPolicy>;
+  policy?: () => Promise<PasswordRules>;
   /** Scores a password; the entrypoint runs this on a worker thread. */
   strength?: (password: string, words: string[]) => Promise<Strength>;
 }
@@ -294,7 +294,7 @@ export function phoneChangeOf(req: {
 /** What to tell someone whose new password doesn't meet the policy. */
 export function weakPasswordText(
   problems: PasswordProblem[],
-  policy: PasswordPolicy,
+  policy: PasswordRules,
   warning: string | null,
 ): string {
   const parts: string[] = [];

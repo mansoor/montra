@@ -291,8 +291,13 @@ export type AppRequirementsDto = z.infer<typeof AppRequirementsDto>;
 export const PasswordPolicyDto = z.object({
   minLength: z.number().int().min(12).max(64),
   minScore: z.number().int().min(0).max(4),
+  /** A typed account password is cleared after this many minutes without use (ADR-0061). */
+  clearMinutes: z.number().int().min(1).max(30),
 });
 export type PasswordPolicyDto = z.infer<typeof PasswordPolicyDto>;
+/** Leaving `clearMinutes` out keeps it as it is. */
+export const SavePasswordPolicyRequest = PasswordPolicyDto.partial({ clearMinutes: true });
+export type SavePasswordPolicyRequest = z.infer<typeof SavePasswordPolicyRequest>;
 
 export const ImportFailureRowDto = z.object({
   institution: z.string(),

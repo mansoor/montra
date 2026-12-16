@@ -10,16 +10,24 @@ import { dictionary as english, translations } from '@zxcvbn-ts/language-en';
 
 export type Score = 0 | 1 | 2 | 3 | 4;
 
-/** What the admin console sets for the whole service. */
-export interface PasswordPolicy {
+/** What a new password must meet. */
+export interface PasswordRules {
   minLength: number;
   minScore: Score;
+}
+
+/** What the admin console sets for the whole service. */
+export interface PasswordPolicy extends PasswordRules {
+  /** A typed account password is cleared after this many minutes without use (ADR-0061). */
+  clearMinutes: number;
 }
 
 /** Kratos's own floor (`min_password_length: 12`, NIST SP 800-63B): the policy can only raise it. */
 export const MIN_LENGTH_FLOOR = 12;
 export const MIN_LENGTH_CEILING = 64;
-export const DEFAULT_POLICY: PasswordPolicy = { minLength: MIN_LENGTH_FLOOR, minScore: 3 };
+export const CLEAR_MINUTES_FLOOR = 1;
+export const CLEAR_MINUTES_CEILING = 30;
+export const DEFAULT_POLICY: PasswordPolicy = { minLength: MIN_LENGTH_FLOOR, minScore: 3, clearMinutes: 2 };
 
 /** Keeps a stored policy inside what makes sense, whatever was saved. */
 export function normalizePolicy(p: Partial<Record<keyof PasswordPolicy, unknown>>): PasswordPolicy {
@@ -30,6 +38,12 @@ export function normalizePolicy(p: Partial<Record<keyof PasswordPolicy, unknown>
   return {
     minLength: int(p.minLength, MIN_LENGTH_FLOOR, MIN_LENGTH_CEILING, DEFAULT_POLICY.minLength),
     minScore: int(p.minScore, 0, 4, DEFAULT_POLICY.minScore) as Score,
+    clearMinutes: int(
+      p.clearMinutes,
+      CLEAR_MINUTES_FLOOR,
+      CLEAR_MINUTES_CEILING,
+      DEFAULT_POLICY.clearMinutes,
+    ),
   };
 }
 
@@ -86,12 +100,12 @@ export interface PasswordCheck {
   length: number;
 }
 
-export function checkPassword(password: string, policy: PasswordPolicy, words: string[] = []): PasswordCheck {
+export function checkPassword(password: string, policy: PasswordRules, words: string[] = []): PasswordCheck {
   return judgePassword(password, policy, strengthOf(password, words));
 }
 
 /** The same check with a strength worked out elsewhere (the gateway scores on a worker thread). */
-export function judgePassword(password: string, policy: PasswordPolicy, strength: Strength): PasswordCheck {
+export function judgePassword(password: string, policy: PasswordRules, strength: Strength): PasswordCheck {
   const length = [...password].length;
   const problems: PasswordProblem[] = [];
   if (length < policy.minLength) problems.push('too_short');

@@ -10,6 +10,7 @@ import { I18nProvider } from '@/components/i18n';
 import { SessionsList } from '@/components/sessions-list';
 import { PhoneNumber } from '@/components/settings/phone-number';
 import { GatewayNotice } from '@/components/kratos/gateway-notice';
+import { DEFAULT_POLICY } from '@montra/password';
 import { newPasswordProps } from '@/lib/password-policy';
 import { load } from '@/lib/server-api';
 
@@ -111,6 +112,7 @@ export default async function SecurityPage({
               model={model}
               label={t(`security.group.${group}`)}
               newPassword={group === 'password' ? newPassword : undefined}
+              clearMinutes={(newPassword?.policy ?? DEFAULT_POLICY).clearMinutes}
             />
           </section>
         ))}

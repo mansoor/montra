@@ -38,13 +38,13 @@ import {
   Button,
   Card,
   CheckRow,
-  Field,
   Row,
   Screen,
   Segmented,
   Small,
   Title,
 } from '../src/ui/components';
+import { PasswordField } from '../src/ui/PasswordField';
 import { VaultStatusCard } from '../src/ui/Vault';
 import { BankFeedStatusCard } from '../src/ui/BankFeed';
 
@@ -227,7 +227,7 @@ export default function YourData() {
           <Title>{t('data.backup')}</Title>
           <Card>
             <Small>{t('data.backup_hint')}</Small>
-            <Field label={t('data.password')} value={password} onChangeText={setPassword} secureTextEntry />
+            <PasswordField label={t('data.password')} value={password} onChangeText={setPassword} />
             <Small>{t('data.password_hint')}</Small>
             <Button
               label={t('data.backup_now')}

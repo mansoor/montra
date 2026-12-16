@@ -31,7 +31,7 @@ import {
   SetStaffRequest,
   AppVersionsDto,
   type AppRequirementsDto,
-  PasswordPolicyDto,
+  SavePasswordPolicyRequest,
   CheckoutRequest,
   ClientErrorRequest,
   CreateNoticeRequest,
@@ -368,7 +368,7 @@ export class AdminController {
   @HttpCode(204)
   async saveAdminPasswordPolicy(@Req() req: StaffRequest, @Ctx() ctx: RequestContext, @Body() body: unknown) {
     requireAdmin(req);
-    await this.admin.savePasswordPolicy(ctx.user.id, parse(PasswordPolicyDto, body));
+    await this.admin.savePasswordPolicy(ctx.user.id, parse(SavePasswordPolicyRequest, body));
   }
 
   @Get('ai-ceiling')
