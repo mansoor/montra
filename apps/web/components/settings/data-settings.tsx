@@ -17,6 +17,7 @@ import { exportMissing } from '@/lib/missing-files';
 import { barPercent, formatBytes } from '@/lib/reports';
 import { showsTaxForms } from '@/lib/tax-forms';
 import { DateText } from '../i18n';
+import { PasswordInput } from '../ui/password-input';
 import { StatusLine, useAction } from '../use-action';
 import { TaxPackageWarning } from './privacy-security';
 
@@ -129,17 +130,19 @@ export function BackupPanel({
               ))}
             </select>
           </label>
-          <label>
-            <span className="field-label">{t('data.password')}</span>
-            <input
-              className="input"
-              type="password"
+          <div>
+            <label className="field-label" htmlFor="backup-password">
+              {t('data.password')}
+            </label>
+            <PasswordInput
+              id="backup-password"
+              labels={{ show: t('auth.password_show'), hide: t('auth.password_hide') }}
               autoComplete="new-password"
               maxLength={200}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />
-          </label>
+          </div>
           {destination && (
             <label className="flex items-center gap-2 self-center text-sm">
               <input
@@ -272,20 +275,20 @@ export function BackupPanel({
                 )}
               </select>
             </label>
-            <label>
-              <span className="field-label">
+            <div>
+              <label className="field-label" htmlFor="schedule-password">
                 {schedule?.encrypted ? t('data.schedule_new_password') : t('data.password')}
-              </span>
-              <input
-                className="input"
-                type="password"
+              </label>
+              <PasswordInput
+                id="schedule-password"
+                labels={{ show: t('auth.password_show'), hide: t('auth.password_hide') }}
                 autoComplete="new-password"
                 maxLength={200}
                 value={schedulePassword}
                 disabled={dropPassword}
                 onChange={(e) => setSchedulePassword(e.target.value)}
               />
-            </label>
+            </div>
             <button
               type="button"
               className="btn-secondary"
@@ -446,17 +449,19 @@ export function RestorePanel({
             onChange={(e) => setFile(e.target.files?.[0] ?? null)}
           />
         </label>
-        <label>
-          <span className="field-label">{t('data.password')}</span>
-          <input
-            className="input"
-            type="password"
+        <div>
+          <label className="field-label" htmlFor="restore-password">
+            {t('data.password')}
+          </label>
+          <PasswordInput
+            id="restore-password"
+            labels={{ show: t('auth.password_show'), hide: t('auth.password_hide') }}
             autoComplete="off"
             maxLength={200}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
-        </label>
+        </div>
         <button type="submit" className="btn-secondary" disabled={busy || !file}>
           {t('data.restore_upload')}
         </button>

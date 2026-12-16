@@ -82,6 +82,7 @@ describe('Kratos node renderer (ADR-0006)', () => {
       <FlowForm
         model={toRenderModel({ ...hostileFlow, action: `${KRATOS}/ok` }, { kratosOrigin: KRATOS })}
         label="Test"
+        clearMinutes={2}
       />,
     );
     expect(html).toContain('&lt;b&gt;Bold&lt;/b&gt; label');
@@ -93,18 +94,25 @@ describe('Kratos node renderer (ADR-0006)', () => {
 
   it('renders a login form that posts natively to Kratos', () => {
     const html = renderToStaticMarkup(
-      <FlowForm model={toRenderModel(loginFlow, { kratosOrigin: KRATOS })} label="Sign in" />,
+      <FlowForm
+        model={toRenderModel(loginFlow, { kratosOrigin: KRATOS })}
+        label="Sign in"
+        clearMinutes={2}
+      />,
     );
     expect(html).toContain(`action="${KRATOS}/self-service/login?flow=f1"`);
     expect(html).toContain('method="POST"');
     expect(html).toContain('name="csrf_token"');
     expect(html).toContain('type="password"');
+    // The eye (ADR-0061) is a plain button, so Enter in the box still signs in.
+    expect(html).toContain('aria-label="Show password"');
+    expect(html).toMatch(/<button type="button"[^>]*aria-label="Show password"/);
     expect(html).toContain('role="alert"');
   });
 
   it('shows an error instead of a form when the action is unsafe', () => {
     const html = renderToStaticMarkup(
-      <FlowForm model={toRenderModel(hostileFlow, { kratosOrigin: KRATOS })} label="x" />,
+      <FlowForm model={toRenderModel(hostileFlow, { kratosOrigin: KRATOS })} label="x" clearMinutes={2} />,
     );
     expect(html).not.toContain('<form');
     expect(html).toContain('could not be loaded safely');
@@ -112,7 +120,11 @@ describe('Kratos node renderer (ADR-0006)', () => {
 
   it('shows a finished flow as its message and a link, with no form', () => {
     const html = renderToStaticMarkup(
-      <FlowForm model={toRenderModel(passedVerificationFlow, { kratosOrigin: KRATOS })} label="x" />,
+      <FlowForm
+        model={toRenderModel(passedVerificationFlow, { kratosOrigin: KRATOS })}
+        label="x"
+        clearMinutes={2}
+      />,
     );
     expect(html).not.toContain('<form');
     expect(html).not.toContain('csrf');
@@ -129,7 +141,7 @@ describe('Kratos node renderer (ADR-0006)', () => {
       ],
     };
     const html = renderToStaticMarkup(
-      <FlowForm model={toRenderModel(flow, { kratosOrigin: KRATOS })} label="x" />,
+      <FlowForm model={toRenderModel(flow, { kratosOrigin: KRATOS })} label="x" clearMinutes={2} />,
     );
     expect(html).not.toContain('javascript:');
     expect(html).toContain('could not be loaded safely');
@@ -156,10 +168,10 @@ describe('room for the CAPTCHA widget in the form (ADR-0056)', () => {
 
   it('renders inside the form, before the sign-in button, and only when given', () => {
     const model = toRenderModel(loginFlow, { kratosOrigin: KRATOS });
-    const plain = renderToStaticMarkup(<FlowForm model={model} label="Sign in" />);
+    const plain = renderToStaticMarkup(<FlowForm model={model} label="Sign in" clearMinutes={2} />);
     expect(plain).not.toContain('data-captcha');
     const html = renderToStaticMarkup(
-      <FlowForm model={model} label="Sign in" beforeSubmit={<div data-captcha="yes" />} />,
+      <FlowForm model={model} label="Sign in" clearMinutes={2} beforeSubmit={<div data-captcha="yes" />} />,
     );
     const form = html.slice(html.indexOf('<form'), html.indexOf('</form>'));
     expect(form).toContain('data-captcha="yes"');

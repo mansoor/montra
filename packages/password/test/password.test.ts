@@ -35,9 +35,21 @@ describe('the policy', () => {
   });
 
   it('keeps a stored policy within its limits', () => {
-    expect(normalizePolicy({ minLength: '8', minScore: '9' })).toEqual({ minLength: 12, minScore: 4 });
-    expect(normalizePolicy({ minLength: 200, minScore: -1 })).toEqual({ minLength: 64, minScore: 0 });
+    expect(normalizePolicy({ minLength: '8', minScore: '9' })).toEqual({ ...DEFAULT_POLICY, minScore: 4 });
+    expect(normalizePolicy({ minLength: 200, minScore: -1 })).toEqual({
+      ...DEFAULT_POLICY,
+      minLength: 64,
+      minScore: 0,
+    });
     expect(normalizePolicy({ minLength: 'x' })).toEqual(DEFAULT_POLICY);
-    expect(normalizePolicy({ minLength: 16, minScore: 2 })).toEqual({ minLength: 16, minScore: 2 });
+    expect(normalizePolicy({ minLength: 16, minScore: 2 })).toEqual({
+      ...DEFAULT_POLICY,
+      minLength: 16,
+      minScore: 2,
+    });
+    expect(normalizePolicy({ clearMinutes: '5' }).clearMinutes).toBe(5);
+    expect(normalizePolicy({ clearMinutes: '0' }).clearMinutes).toBe(1);
+    expect(normalizePolicy({ clearMinutes: 600 }).clearMinutes).toBe(30);
+    expect(normalizePolicy({ clearMinutes: 'never' }).clearMinutes).toBe(DEFAULT_POLICY.clearMinutes);
   });
 });

@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-13
+- Amended by: [ADR-0061](0061-see-and-clear-typed-password.md) adds how long a typed password stays
 
 ## Context
 

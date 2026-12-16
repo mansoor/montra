@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PasswordCheck, PasswordPolicy } from '@montra/password';
+import { PasswordInput, type PasswordClear, type PasswordInputLabels } from '@/components/ui/password-input';
 
 export interface PasswordFieldLabels {
   strength: string;
@@ -29,6 +30,8 @@ export function PasswordField({
   policy,
   words,
   labels,
+  eye,
+  clear,
 }: {
   id: string;
   name: string;
@@ -40,8 +43,9 @@ export function PasswordField({
   /** The person's own email and name, when known; the email typed on the same form is added. */
   words: string[];
   labels: PasswordFieldLabels;
+  eye: PasswordInputLabels;
+  clear: PasswordClear;
 }) {
-  const input = useRef<HTMLInputElement>(null);
   const scorer = useRef<typeof import('@montra/password') | null>(null);
   const [ready, setReady] = useState(false);
   const [value, setValue] = useState('');
@@ -62,7 +66,7 @@ export function PasswordField({
 
   useEffect(() => {
     const m = scorer.current;
-    const el = input.current;
+    const el = document.getElementById(id) as HTMLInputElement | null;
     if (!m || !el) return;
     const timer = setTimeout(() => {
       if (!value) {
@@ -86,7 +90,7 @@ export function PasswordField({
       );
     }, 120);
     return () => clearTimeout(timer);
-  }, [value, ready, policy, words, labels]);
+  }, [value, ready, policy, words, labels, id]);
 
   const describe = useMemo(() => [describedBy, meterId].filter(Boolean).join(' '), [describedBy, meterId]);
   const score = check?.strength.score ?? 0;
@@ -96,14 +100,14 @@ export function PasswordField({
       <label htmlFor={id} className="field-label">
         {label}
       </label>
-      <input
-        ref={input}
+      <PasswordInput
+        labels={eye}
+        clear={clear}
+        onCleared={() => setValue('')}
         id={id}
         name={name}
-        type="password"
         required={required}
         autoComplete={autoComplete ?? 'new-password'}
-        className="input"
         value={value}
         onChange={(e) => setValue(e.target.value)}
         aria-invalid={check && !check.ok ? 'true' : undefined}

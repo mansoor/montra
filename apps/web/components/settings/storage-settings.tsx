@@ -14,6 +14,7 @@ import {
 import { DateText } from '../i18n';
 import { StatusLine, useAction } from '../use-action';
 import { useConfirm } from '../ui/confirm-dialog';
+import { PasswordInput } from '../ui/password-input';
 
 const KINDS = ['statement', 'receipt', 'payslip', 'invoice', 'lease', 'tax_form', 'other'] as const;
 
@@ -154,18 +155,20 @@ function ConnectionFields({
               onChange={(e) => field('username', e.target.value)}
             />
           </label>
-          <label>
-            <span className="field-label">{t('storage.password')}</span>
-            <input
-              className="input w-full"
-              type="password"
+          <div>
+            <label className="field-label" htmlFor="storage-password">
+              {t('storage.password')}
+            </label>
+            <PasswordInput
+              id="storage-password"
+              labels={{ show: t('auth.password_show'), hide: t('auth.password_hide') }}
               autoComplete="new-password"
               placeholder={keep}
               value={form.password}
               onChange={(e) => field('password', e.target.value)}
             />
             <span className="text-xs text-muted">{t('storage.password_hint')}</span>
-          </label>
+          </div>
         </div>
       )}
       <p className="text-xs text-muted">{t('storage.secret_note')}</p>

@@ -6,6 +6,7 @@ import { AUTH_MODE, DEV_COOKIE, devCookieSecure, isValidEmail } from '@/lib/sess
 import { fetchFlow, flowInitUrl, KRATOS_ORIGIN, safeReturnTo } from '@/lib/kratos';
 import { toRenderModel } from '@/lib/kratos-ui';
 import { staticT as t } from '@/lib/i18n-static';
+import { passwordPolicy } from '@/lib/password-policy';
 import { AuthShell } from '@/components/kratos/auth-shell';
 import { FlowForm } from '@/components/kratos/flow-form';
 import { captchaWidget, GatewayNotice } from '@/components/kratos/gateway-notice';
@@ -46,7 +47,7 @@ async function KratosSignIn({ params }: { params: Params }) {
   const returnTo = safeReturnTo(params.return_to ?? (params.next ? safeNext(params.next) : undefined));
   const init = { aal: params.aal, refresh: params.refresh, return_to: returnTo };
   if (!params.flow) redirect(flowInitUrl('login', init));
-  const flow = await fetchFlow('login', params.flow, init);
+  const [flow, policy] = await Promise.all([fetchFlow('login', params.flow, init), passwordPolicy()]);
   const stepUp = flow.requested_aal === 'aal2';
   return (
     <AuthShell
@@ -64,6 +65,7 @@ async function KratosSignIn({ params }: { params: Params }) {
         })}
         label={t('auth.sign_in_title')}
         beforeSubmit={captchaWidget(params)}
+        clearMinutes={policy.clearMinutes}
       />
       {!stepUp && !flow.refresh && (
         <p className="flex justify-between text-sm">

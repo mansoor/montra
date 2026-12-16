@@ -7,11 +7,17 @@ import { API_URL } from './session';
 
 /** The service's password policy (ADR-0043), or the default when the API can't be reached; the gateway still checks. */
 export async function passwordPolicy(): Promise<PasswordPolicy> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    // Public: sign-up shows it before anyone is signed in.
-    return normalizePolicy(await new ApiClient({ baseUrl: API_URL }).passwordPolicy());
+    // Public: sign-in and sign-up use it before anyone is signed in, and shouldn't wait long on a slow API.
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('slow')), 2000);
+    });
+    return normalizePolicy(await Promise.race([new ApiClient({ baseUrl: API_URL }).passwordPolicy(), late]));
   } catch {
     return DEFAULT_POLICY;
+  } finally {
+    clearTimeout(timer);
   }
 }
 

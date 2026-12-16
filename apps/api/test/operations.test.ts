@@ -924,22 +924,42 @@ describe('notices, status and the app version (OPS-03, OPS-04)', () => {
       expect(res.statusCode).toBe(200);
       return JSON.parse(res.body);
     };
-    expect(await policy()).toEqual({ minLength: 12, minScore: 3 });
+    expect(await policy()).toEqual({ minLength: 12, minScore: 3, clearMinutes: 2 });
     expect((await staff.put('/v1/admin/password-policy', { minLength: 16, minScore: 4 })).status).toBe(204);
-    expect(await policy()).toEqual({ minLength: 16, minScore: 4 });
-    expect((await staff.get('/v1/admin/password-policy')).body).toEqual({ minLength: 16, minScore: 4 });
+    expect(await policy()).toEqual({ minLength: 16, minScore: 4, clearMinutes: 2 });
+    // How long a typed password stays (ADR-0061); left out, it keeps what it was.
+    expect(
+      (await staff.put('/v1/admin/password-policy', { minLength: 16, minScore: 4, clearMinutes: 5 })).status,
+    ).toBe(204);
+    expect((await staff.put('/v1/admin/password-policy', { minLength: 16, minScore: 4 })).status).toBe(204);
+    expect((await staff.get('/v1/admin/password-policy')).body).toEqual({
+      minLength: 16,
+      minScore: 4,
+      clearMinutes: 5,
+    });
     // Never below Kratos's own 12, nor above what a score can be.
-    for (const bad of [{ minLength: 8, minScore: 3 }, { minLength: 16, minScore: 5 }, { minLength: 16 }]) {
+    for (const bad of [
+      { minLength: 8, minScore: 3 },
+      { minLength: 16, minScore: 5 },
+      { minLength: 16 },
+      { minLength: 16, minScore: 3, clearMinutes: 0 },
+    ]) {
       expect((await staff.put('/v1/admin/password-policy', bad)).status).toBe(400);
     }
-    const log = await admin.query(`select detail from app.admin_log where action = 'password_policy.save'`);
-    expect(log.rows.map((r) => r.detail)).toEqual([{ minLength: 16, minScore: 4 }]);
+    const log = await admin.query(
+      `select detail from app.admin_log where action = 'password_policy.save' order by at`,
+    );
+    expect(log.rows.map((r) => r.detail)).toEqual([
+      { minLength: 16, minScore: 4 },
+      { minLength: 16, minScore: 4, clearMinutes: 5 },
+      { minLength: 16, minScore: 4 },
+    ]);
     // Support staff can read it but not change it, and customers can't reach the console at all.
     const support = h.as('policy-support@example.com');
     await makeStaff(support, 'policy-support@example.com', 'support');
     expect((await support.put('/v1/admin/password-policy', { minLength: 12, minScore: 3 })).status).toBe(403);
     expect((await h.as('policy-customer@example.com').get('/v1/admin/password-policy')).status).toBe(404);
-    await staff.put('/v1/admin/password-policy', { minLength: 12, minScore: 3 });
+    await staff.put('/v1/admin/password-policy', { minLength: 12, minScore: 3, clearMinutes: 2 });
   });
 });
 
